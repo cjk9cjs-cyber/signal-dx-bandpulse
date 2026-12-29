@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -13,8 +14,10 @@ using Avalonia.VisualTree;
 using BandPulse.Audio;
 using BandPulse.Geo;
 using BandPulse.Models;
+using BandPulse.Qrz;
 using BandPulse.Ranking;
 using BandPulse.Services;
+using BandPulse.Solar;
 
 namespace BandPulse;
 
@@ -25,6 +28,7 @@ public partial class MainWindow : Window
     readonly UpdateCheckService _updater = new();
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer _uiRefresh = new() { Interval = TimeSpan.FromSeconds(3) };
+    readonly DispatcherTimer _conditionsRefresh = new() { Interval = TimeSpan.FromMinutes(3) };
     readonly Dictionary<string, BandRowUi> _bandRows = new(StringComparer.OrdinalIgnoreCase);
     readonly ObservableCollection<SpotRow> _spotRows = [];
     ReleaseUpdateInfo? _availableUpdate;
@@ -35,21 +39,36 @@ public partial class MainWindow : Window
     bool _uiDirty;
     bool _checkingUpdates;
     bool _downloadingUpdate;
+    bool _applyingColumns;
+    bool _refreshing;
+    bool _refreshAgain;
+    BandView? _lastView;
+    string? _statusNote;
+    DateTime _statusNoteUntil;
+    readonly Dictionary<DataGridColumn, string> _columnKeys = [];
 
     public MainWindow()
     {
         InitializeComponent();
         UnitBox.ItemsSource = new[] { "mi", "km" };
         UnitBox.SelectionChanged += UnitBox_OnSelectionChanged;
-        WindowBox.ItemsSource = new[] { "15", "30", "60" };
+        WindowBox.ItemsSource = new[] { "15 min", "30 min", "60 min" };
         ModeBox.ItemsSource = new[] { "All", "FT8", "FT4", "CW", "RTTY", "SSB", "WSPR", "JS8", "PSK" };
         PerspectiveBox.ItemsSource = new[] { "Heard in my area", "Sent from my area", "Both" };
+        SourceFilterBox.ItemsSource = new[] { "All", "PSK Reporter", "DX Feeds" };
+        SourceFilterBox.SelectedIndex = 0;
+        SourceFilterBox.SelectionChanged += (_, _) =>
+        {
+            if (!_ready) return;
+            RequestRefresh();
+        };
         _clock.Tick += (_, _) => UtcClock.Text = DateTime.UtcNow.ToString("HH:mm:ss");
         _clock.Start();
         Opened += async (_, _) => await StartAsync();
         Closed += async (_, _) =>
         {
             _uiRefresh.Stop();
+            _conditionsRefresh.Stop();
             _clock.Stop();
             await _engine.DisposeAsync();
         };
@@ -58,9 +77,15 @@ public partial class MainWindow : Window
         {
             if (!_ready || !_uiDirty) return;
             _uiDirty = false;
-            Refresh();
+            RequestRefresh();
         };
         _uiRefresh.Start();
+        _conditionsRefresh.Tick += (_, _) =>
+        {
+            if (_ready) UpdateConditions();
+        };
+        _conditionsRefresh.Start();
+        ConfigureSpotColumns();
         SpotGrid.ItemsSource = _spotRows;
         SpotGrid.SelectionChanged += (_, _) =>
         {
@@ -87,11 +112,13 @@ public partial class MainWindow : Window
     {
         await _engine.StartAsync();
         LoadControls();
+        ApplySpotColumns(_engine.Settings.SpotColumns);
+        ApplyLogColumnVisibility();
         if (!Maidenhead.IsValid(_engine.Settings.MyGrid))
             await PromptGridAsync();
         _ready = true;
         _uiDirty = false;
-        Refresh();
+        RequestRefresh();
         if (_engine.Settings.CheckForUpdatesOnStartup)
             _ = CheckForUpdatesAfterStartupDelayAsync();
     }
@@ -211,11 +238,11 @@ public partial class MainWindow : Window
         }
     }
 
-    async Task<bool> ConfirmAsync(string message)
+    async Task<bool> ConfirmAsync(string message, string title = "Update Signal DX BandPulse")
     {
         var dialog = new Window
         {
-            Title = "Update Signal DX BandPulse",
+            Title = title,
             Width = 520,
             Height = 260,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -246,11 +273,7 @@ public partial class MainWindow : Window
         return accepted;
     }
 
-    static void OpenExternalUrl(string url)
-    {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
-        catch { /* ignore */ }
-    }
+    static void OpenExternalUrl(string url) => ExternalBrowser.Open(url);
 
     void LoadControls()
     {
@@ -258,7 +281,7 @@ public partial class MainWindow : Window
         var s = _engine.Settings;
         GridBox.Text = s.MyGrid;
         LoadRadiusControls(s);
-        WindowBox.SelectedItem = s.WindowMinutes.ToString();
+        WindowBox.SelectedItem = $"{s.WindowMinutes} min";
         ModeBox.SelectedItem = string.IsNullOrWhiteSpace(s.ModeFilter) ? "All" : s.ModeFilter;
         PerspectiveBox.SelectedIndex = (int)s.Perspective;
         NeededOnlyBox.IsChecked = s.NeededOnly;
@@ -293,7 +316,7 @@ public partial class MainWindow : Window
         s.DistanceUnit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
         if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius))
             s.RadiusMiles = DistanceUnits.RadiusMilesFromChoice(radius, s.DistanceUnit);
-        if (int.TryParse(WindowBox.SelectedItem?.ToString(), out int window)) s.WindowMinutes = window;
+        if (TryParseTimeChoice(WindowBox.SelectedItem?.ToString(), out int window)) s.WindowMinutes = window;
         s.ModeFilter = ModeBox.SelectedItem?.ToString() ?? "All";
         s.Perspective = (AreaPerspective)Math.Max(0, PerspectiveBox.SelectedIndex);
         s.NeededOnly = NeededOnlyBox.IsChecked == true;
@@ -307,52 +330,201 @@ public partial class MainWindow : Window
         await win.ShowDialog(this);
         ThemeService.Apply(_engine.Settings.UiTheme);
         LoadControls();
+        ApplyLogColumnVisibility();
         Refresh();
     }
 
+    async void Log_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var win = new LogWindow(_engine, this);
+        await win.ShowDialog(this);
+        ApplyLogColumnVisibility();
+        LoadControls();
+        Refresh();
+    }
+
+    public void NoteLogChanged(string message)
+    {
+        _statusNote = message;
+        _statusNoteUntil = DateTime.UtcNow.AddSeconds(12);
+        ApplyLogColumnVisibility();
+        LoadControls();
+        Refresh();
+        StatusText.Text = message;
+    }
+
+    public Task<bool> ConfirmClearLogAsync() =>
+        ConfirmAsync(
+            "Clear the imported log? BandPulse will forget the imported records. Your original ADIF file is not changed.",
+            "Clear imported log");
+
     void Howto_OnClick(object? sender, RoutedEventArgs e)
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "Docs", "HOWTO.md");
-        if (!File.Exists(path)) path = Path.Combine(AppContext.BaseDirectory, "HOWTO.md");
-        if (File.Exists(path))
+        if (TryOpenBundledDoc("BandPulse-HOWTO.pdf") || TryOpenBundledDoc("HOWTO.md"))
         {
+            StatusText.Text = "Opened how-to guide";
+            return;
+        }
+        StatusText.Text = "How-to guide was not found next to the program.";
+    }
+
+    static bool TryOpenBundledDoc(string fileName)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string[] candidates =
+        [
+            Path.Combine(baseDir, "Docs", fileName),
+            Path.Combine(baseDir, fileName)
+        ];
+        foreach (string path in candidates)
+        {
+            if (!File.Exists(path)) continue;
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = true
-                });
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                return true;
             }
-            catch { /* ignore */ }
+            catch
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    void Refresh() => RequestRefresh();
+
+    async void RequestRefresh()
+    {
+        if (!_ready) return;
+        if (_refreshing)
+        {
+            _refreshAgain = true;
+            return;
+        }
+
+        _refreshing = true;
+        try
+        {
+            do
+            {
+                _refreshAgain = false;
+                string? band = _selectedBand;
+                string sourceFilter = SourceFilterBox.SelectedItem?.ToString() ?? "All";
+                var view = await Task.Run(() => _engine.BuildView(band, sourceFilter));
+                ApplyView(view);
+            }
+            while (_refreshAgain);
+        }
+        finally
+        {
+            _refreshing = false;
         }
     }
 
-    void Refresh()
+    void ApplyView(BandView view)
     {
-        var enriched = _engine.Enriched();
-        var ranks = BandRanker.Rank(enriched, _engine.Settings, DateTime.UtcNow, _engine.Matcher);
+        _lastView = view;
+        var ranks = view.Ranks;
         double bandScroll = BandScroll.Offset.Y;
         SyncBandRows(ranks);
         BandScroll.Offset = new Vector(BandScroll.Offset.X, bandScroll);
 
-        if (_selectedBand is null && ranks.Count > 0)
-            _selectedBand = ranks[0].Band;
-        else if (_selectedBand is not null && ranks.All(r => !r.Band.Equals(_selectedBand, StringComparison.OrdinalIgnoreCase)))
-            _selectedBand = ranks.Count > 0 ? ranks[0].Band : null;
-        ShowDetail(_selectedBand, enriched);
+        _selectedBand = view.SelectedBand;
+        ShowDetail(view);
 
-        string solar = _engine.Settings.NoaaEnabled
-            ? (_engine.Solar.UpdatedUtc is null ? "NOAA …" : $"K {_engine.Solar.KIndex:0.0}   SFI {_engine.Solar.SolarFlux:0}")
-            : "";
-        if (SolarText.Text != solar) SolarText.Text = solar;
+        UpdateConditions();
 
-        string status = $"{_engine.LoadState}  ·  {_engine.Settings.MyGrid}  ·  {DistanceUnits.FormatRadius(_engine.Settings.RadiusMiles, _engine.Settings.DistanceUnit)}  ·  {enriched.Count} spots";
+        string status = $"{_engine.LoadState}  ·  {_engine.Settings.MyGrid}  ·  {DistanceUnits.FormatRadius(_engine.Settings.RadiusMiles, _engine.Settings.DistanceUnit)}  ·  {view.Enriched.Count} spots";
+        if (_statusNote is not null && DateTime.UtcNow < _statusNoteUntil)
+            status = _statusNote;
+        else
+            _statusNote = null;
         if (StatusText.Text != status) StatusText.Text = status;
 
-        string sources = string.Join("   ", _engine.Statuses.Select(s => $"{s.Name}: {s.State}"));
+        string sources = string.Join("   ", _engine.Statuses.Select(s =>
+            string.IsNullOrWhiteSpace(s.Detail) ? $"{s.Name}: {s.State}" : $"{s.Name}: {s.State} ({s.Detail})"));
         if (SourceText.Text != sources) SourceText.Text = sources;
+        if (_statusNote is null && !string.IsNullOrWhiteSpace(view.DxNote) && StatusText.Text != status + "  ·  " + view.DxNote)
+            StatusText.Text = status + "  ·  " + view.DxNote;
         NeededOnlyBox.IsVisible = _engine.Log.HasLog;
+    }
+
+    void UpdateConditions()
+    {
+        bool noaa = _engine.Settings.NoaaEnabled;
+        double? k = noaa ? _engine.Solar.KIndex : null;
+        double? sfi = noaa ? _engine.Solar.SolarFlux : null;
+        bool waiting = noaa && _engine.Solar.UpdatedUtc is null;
+
+        if (!noaa)
+        {
+            KText.Text = "";
+            SfiText.Text = "";
+            KText.IsVisible = false;
+            SfiText.IsVisible = false;
+        }
+        else
+        {
+            KText.IsVisible = true;
+            SfiText.IsVisible = true;
+            if (waiting)
+            {
+                KText.Text = "K …";
+                SfiText.Text = "SFI …";
+                PaintCondition(KText, ConditionTone.Waiting, "K index waiting for NOAA");
+                PaintCondition(SfiText, ConditionTone.Waiting, "SFI waiting for NOAA");
+            }
+            else
+            {
+                KText.Text = k is null ? "K —" : $"K {k:0.0}";
+                SfiText.Text = sfi is null ? "SFI —" : $"SFI {sfi:0}";
+                PaintCondition(KText, SolarConditions.KTone(k), k is null ? "K index unavailable" : $"K index {SolarConditions.KWord(k)}");
+                PaintCondition(SfiText, SolarConditions.SfiTone(sfi), sfi is null ? "SFI unavailable" : $"SFI {SolarConditions.SfiWord(sfi)}");
+            }
+        }
+
+        var local = LocalConditions.Estimate(_engine.Settings.MyGrid, DateTime.UtcNow, sfi, k);
+        if (local is null)
+        {
+            SunStateText.Text = "";
+            SetEstimate(EstLowText, "80–40", BandOutlook.Waiting, "Enter a valid grid to estimate local conditions.");
+            SetEstimate(EstMidText, "30–20", BandOutlook.Waiting, "Enter a valid grid to estimate local conditions.");
+            SetEstimate(EstHighText, "17–15", BandOutlook.Waiting, "Enter a valid grid to estimate local conditions.");
+            SetEstimate(EstTopText, "12–10", BandOutlook.Waiting, "Enter a valid grid to estimate local conditions.");
+            return;
+        }
+
+        string rise = local.SunriseUtc is null ? "—" : local.SunriseUtc.Value.ToString("HH:mm");
+        string set = local.SunsetUtc is null ? "—" : local.SunsetUtc.Value.ToString("HH:mm");
+        SunStateText.Text = $"{local.StateWord}   rise {rise}   set {set} UTC";
+        ToolTip.SetTip(SunStateText, $"Sun elevation {local.SunElevationDeg:0.0}° at {_engine.Settings.MyGrid}. Sunrise and sunset are UTC for this grid.");
+
+        string solarNote = sfi is null || k is null
+            ? "Waiting for NOAA SFI and K index."
+            : $"Estimate from SFI {sfi:0}, K {k:0.0}, sun elevation {local.SunElevationDeg:0.0}°, and geomagnetic latitude {local.GeomagneticLatitude:0}°.";
+        SetEstimate(EstLowText, "80–40", local.LowBands, $"80–40m {LocalConditions.Word(local.LowBands)}. {solarNote}");
+        SetEstimate(EstMidText, "30–20", local.MidBands, $"30–20m {LocalConditions.Word(local.MidBands)}. {solarNote}");
+        SetEstimate(EstHighText, "17–15", local.HighBands, $"17–15m {LocalConditions.Word(local.HighBands)}. {solarNote}");
+        SetEstimate(EstTopText, "12–10", local.TopBands, $"12–10m {LocalConditions.Word(local.TopBands)}. {solarNote}");
+    }
+
+    void SetEstimate(TextBlock block, string label, BandOutlook outlook, string tip)
+    {
+        block.Text = $"{label} {LocalConditions.Word(outlook)}";
+        PaintCondition(block, LocalConditions.Tone(outlook), tip);
+    }
+
+    static void PaintCondition(TextBlock block, ConditionTone tone, string tip)
+    {
+        block.Foreground = Brush(tone switch
+        {
+            ConditionTone.Good => "GoodBrush",
+            ConditionTone.Fair => "CqBrush",
+            ConditionTone.Poor => "WantedBrush",
+            _ => "MutedBrush"
+        });
+        ToolTip.SetTip(block, tip);
     }
 
     void SyncBandRows(IReadOnlyList<BandRank> ranks)
@@ -425,14 +597,24 @@ public partial class MainWindow : Window
     {
         var title = new TextBlock
         {
+            FontFamily = UiFont(),
             FontWeight = FontWeight.Bold,
             Width = 90
         };
         var stats = new TextBlock
         {
+            FontFamily = UiFont(),
             Foreground = Brush("TextBrush"),
             VerticalAlignment = VerticalAlignment.Center
         };
+        var distance = new TextBlock
+        {
+            FontFamily = UiFont(),
+            Foreground = Brush("TextBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(12, 0, 0, 0)
+        };
+        ToolTip.SetTip(distance, "Median and farthest distance from your grid to the stations on this band");
         var bar = new ProgressBar
         {
             Minimum = 0,
@@ -440,10 +622,14 @@ public partial class MainWindow : Window
             Height = 10,
             Margin = new Thickness(0, 4, 0, 0)
         };
+        ToolTip.SetTip(bar, "Unique stations relative to the top band");
         var panel = new StackPanel();
         var head = new DockPanel();
         head.Children.Add(title);
-        head.Children.Add(stats);
+        var statsRow = new StackPanel { Orientation = Orientation.Horizontal };
+        statsRow.Children.Add(stats);
+        statsRow.Children.Add(distance);
+        head.Children.Add(statsRow);
         panel.Children.Add(head);
         panel.Children.Add(bar);
         var border = new Border
@@ -456,26 +642,255 @@ public partial class MainWindow : Window
         border.PointerPressed += (_, _) =>
         {
             _selectedBand = band;
-            ShowDetail(band, _engine.Enriched());
+            if (_lastView is not null)
+            {
+                foreach (var rank in _lastView.Ranks)
+                {
+                    if (_bandRows.TryGetValue(rank.Band, out var existing))
+                        UpdateBandRow(existing, rank);
+                }
+            }
+            RequestRefresh();
         };
-        return new BandRowUi(border, title, stats, bar);
+        return new BandRowUi(border, title, stats, distance, bar);
     }
 
     void UpdateBandRow(BandRowUi row, BandRank rank)
     {
+        string unit = DistanceUnits.Normalize(_engine.Settings.DistanceUnit);
         row.Title.Text = rank.IsTop ? $"{rank.Band}   TOP" : rank.Band;
         row.Title.Foreground = rank.IsTop ? Brush("CqBrush") : Brush("AccentBrush");
-        row.Stats.Text = $"{rank.UniqueStations} stn   {rank.SpotCount} spots   SNR {Fmt(rank.TypicalSnr)}   {FmtDist(rank.TypicalMiles)}/{FmtDist(rank.MaxMiles)} {DistanceUnits.Normalize(_engine.Settings.DistanceUnit)}   {rank.Trend}" +
-                         (rank.DxFeedCount > 0 ? $"   DX Feeds {rank.DxFeedCount}" : "") +
-                         (_engine.Log.HasLog ? $"   needed {rank.NeededCountries}" : "");
+        row.Stats.Text = $"{rank.UniqueStations:N0} stn    {rank.SpotCount:N0} spots    SNR {Fmt(rank.TypicalSnr)}    {rank.Trend}" +
+                         (rank.DxFeedCount > 0 ? $"    DX Feeds {rank.DxFeedCount:N0}" : "") +
+                         (_engine.Log.HasLog ? $"    needed {rank.NeededCountries:N0}" : "");
+        row.Distance.Text = $"dist {FmtDist(rank.TypicalMiles)}/{FmtDist(rank.MaxMiles)} {unit}";
+        bool selected = rank.Band.Equals(_selectedBand, StringComparison.OrdinalIgnoreCase);
         row.Bar.Value = rank.BarFraction;
-        row.Bar.Foreground = rank.IsTop ? Brush("CqBrush") : Brush("AccentBrush");
-        row.Root.Background = rank.IsTop ? Brush("PanelAltBrush") : Brush("FieldBrush");
-        row.Root.BorderBrush = rank.IsTop ? Brush("CqBrush") : Brush("BorderBrush");
+        row.Bar.Foreground = Brush(selected ? "SelectedBarBrush" : "AccentBrush");
+        row.Root.Background = Brush(selected ? "SelectedBrush" : rank.IsTop ? "PanelAltBrush" : "FieldBrush");
+        row.Root.BorderBrush = Brush(selected ? "SelectedBarBrush" : "BorderBrush");
     }
 
-    void ShowDetail(string? band, IReadOnlyList<EnrichedSpot> enriched)
+    void ConfigureSpotColumns()
     {
+        string[] keys = ["Utc", "Call", "Grid", "Flag", "Snr", "Miles", "Bearing", "Mode", "Source", "Log"];
+        for (int i = 0; i < SpotGrid.Columns.Count && i < keys.Length; i++)
+        {
+            var column = SpotGrid.Columns[i];
+            _columnKeys[column] = keys[i];
+            column.CanUserResize = true;
+            column.CanUserReorder = true;
+            column.MinWidth = SpotColumnLayout.MinWidth;
+            column.PropertyChanged += SpotColumn_OnPropertyChanged;
+            if (keys[i] == "Log")
+            {
+                var header = new TextBlock { Text = "Log" };
+                ToolTip.SetTip(header, "Shows worked, new band, new grid, or new country after an ADIF log is imported. Hidden until a log is imported.");
+                column.Header = header;
+            }
+        }
+        SpotGrid.AddHandler(ContextRequestedEvent, SpotGrid_OnContextRequested, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    void SpotColumn_OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (_applyingColumns || !_ready) return;
+        if (e.Property.Name is not ("Width" or "IsVisible" or "DisplayIndex"))
+            return;
+        SaveSpotColumns();
+    }
+
+    void ApplySpotColumns(IEnumerable<SpotColumnSetting>? saved)
+    {
+        var layout = SpotColumnLayout.Normalize(saved);
+        _applyingColumns = true;
+        try
+        {
+            foreach (var setting in layout)
+            {
+                var column = ColumnFor(setting.Key);
+                if (column is null) continue;
+                column.Width = new DataGridLength(setting.Width);
+                column.IsVisible = setting.Visible;
+            }
+            foreach (var setting in layout)
+            {
+                var column = ColumnFor(setting.Key);
+                if (column is null) continue;
+                column.DisplayIndex = Math.Clamp(setting.Order, 0, SpotGrid.Columns.Count - 1);
+            }
+        }
+        finally
+        {
+            _applyingColumns = false;
+        }
+    }
+
+    void SaveSpotColumns()
+    {
+        _engine.Settings.SpotColumns = CaptureSpotColumns();
+        _engine.SaveSettings();
+    }
+
+    void ApplyLogColumnVisibility()
+    {
+        var column = ColumnFor("Log");
+        if (column is null) return;
+        _applyingColumns = true;
+        try
+        {
+            if (!_engine.Log.HasLog)
+                column.IsVisible = false;
+            else
+                column.IsVisible = _engine.Settings.LogColumnVisible ?? true;
+        }
+        finally
+        {
+            _applyingColumns = false;
+        }
+    }
+
+    List<SpotColumnSetting> CaptureSpotColumns()
+    {
+        var captured = new List<SpotColumnSetting>();
+        foreach (var column in SpotGrid.Columns)
+        {
+            if (!_columnKeys.TryGetValue(column, out string? key)) continue;
+            double width = column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth;
+            bool visible = column.IsVisible;
+            if (key == "Log" && !_engine.Log.HasLog)
+                visible = _engine.Settings.LogColumnVisible ?? true;
+            captured.Add(new SpotColumnSetting
+            {
+                Key = key,
+                Width = width,
+                Order = column.DisplayIndex,
+                Visible = visible
+            });
+        }
+        return SpotColumnLayout.Normalize(captured);
+    }
+
+    void SpotGrid_OnContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Source is not Visual visual) return;
+        if (visual is not DataGridColumnHeader && visual.FindAncestorOfType<DataGridColumnHeader>() is null)
+        {
+            var row = visual.FindAncestorOfType<DataGridRow>();
+            if (row?.DataContext is SpotRow spot)
+            {
+                ShowSpotMenu(spot);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        var headerVisual = visual as DataGridColumnHeader ?? visual.FindAncestorOfType<DataGridColumnHeader>();
+        var clicked = ColumnFromHeader(headerVisual);
+        var menu = new ContextMenu();
+        if (clicked is not null && _columnKeys.TryGetValue(clicked, out string? clickedKey))
+        {
+            var left = new MenuItem { Header = "Move left", IsEnabled = CanMoveColumn(clicked, -1) };
+            var right = new MenuItem { Header = "Move right", IsEnabled = CanMoveColumn(clicked, 1) };
+            left.Click += (_, _) => MoveSpotColumn(clickedKey, -1);
+            right.Click += (_, _) => MoveSpotColumn(clickedKey, 1);
+            menu.Items.Add(left);
+            menu.Items.Add(right);
+            menu.Items.Add(new Separator());
+        }
+        foreach (var setting in CaptureSpotColumns())
+        {
+            var column = ColumnFor(setting.Key);
+            if (column is null) continue;
+            string header = column.Header as string ?? (column.Header as TextBlock)?.Text ?? setting.Key;
+            if (setting.Key == "Miles") header = "Distance";
+            if (setting.Key == "Log" && !_engine.Log.HasLog) continue;
+            var item = new MenuItem
+            {
+                Header = header,
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = column.IsVisible,
+                StaysOpenOnClick = true
+            };
+            string key = setting.Key;
+            item.Click += (_, _) => ToggleSpotColumn(key, item.IsChecked == true);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var reset = new MenuItem { Header = "Reset columns" };
+        reset.Click += (_, _) =>
+        {
+            ApplySpotColumns(null);
+            _engine.Settings.LogColumnVisible = null;
+            ApplyLogColumnVisibility();
+            SaveSpotColumns();
+        };
+        menu.Items.Add(reset);
+        SpotGrid.ContextMenu = menu;
+        if (headerVisual is not null)
+            menu.Open(headerVisual);
+        else
+            menu.Open(SpotGrid);
+        e.Handled = true;
+    }
+
+    DataGridColumn? ColumnFromHeader(DataGridColumnHeader? header)
+    {
+        if (header is null) return null;
+        string text = header.Content as string ?? (header.Content as TextBlock)?.Text ?? header.Content?.ToString() ?? "";
+        foreach (var column in SpotGrid.Columns)
+        {
+            string headerText = column.Header as string ?? (column.Header as TextBlock)?.Text ?? "";
+            if (headerText.Length > 0 && headerText.Equals(text, StringComparison.OrdinalIgnoreCase))
+                return column;
+            if (_columnKeys.TryGetValue(column, out string? key) && key.Equals("Miles", StringComparison.OrdinalIgnoreCase) &&
+                (text.Equals("mi", StringComparison.OrdinalIgnoreCase) || text.Equals("km", StringComparison.OrdinalIgnoreCase)))
+                return column;
+        }
+        return null;
+    }
+
+    bool CanMoveColumn(DataGridColumn column, int delta)
+    {
+        int next = column.DisplayIndex + delta;
+        return next >= 0 && next < SpotGrid.Columns.Count;
+    }
+
+    void MoveSpotColumn(string key, int delta)
+    {
+        var column = ColumnFor(key);
+        if (column is null || !CanMoveColumn(column, delta)) return;
+        column.DisplayIndex = column.DisplayIndex + delta;
+        SaveSpotColumns();
+    }
+
+    void ToggleSpotColumn(string key, bool visible)
+    {
+        var column = ColumnFor(key);
+        if (column is null) return;
+        if (!visible && SpotGrid.Columns.Count(c => c.IsVisible && c != column) == 0)
+            return;
+        column.IsVisible = visible;
+        if (key == "Log" && _engine.Log.HasLog)
+        {
+            _engine.Settings.LogColumnVisible = visible;
+            _engine.SaveSettings();
+        }
+    }
+
+    DataGridColumn? ColumnFor(string key)
+    {
+        foreach (var pair in _columnKeys)
+        {
+            if (pair.Value.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return pair.Key;
+        }
+        return null;
+    }
+
+    void ShowDetail(BandView view)
+    {
+        string? band = view.SelectedBand;
         if (string.IsNullOrWhiteSpace(band))
         {
             _spotRows.Clear();
@@ -483,8 +898,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        DetailTitle.Text = $"{band} SPOTS";
-        var detail = BandRanker.Detail(enriched, _engine.Settings, band, DateTime.UtcNow, _engine.Matcher);
+        DetailTitle.Text = view.DetailTotal > view.Detail.Count
+            ? $"{band} SPOTS  ·  showing {view.Detail.Count} of {view.DetailTotal}"
+            : $"{band} SPOTS";
+        var detail = view.Detail;
         var next = detail.Select(s => new SpotRow
         {
             Key = $"{s.Spot.Id}|{s.DisplayCall}|{s.Spot.Utc:O}",
@@ -492,6 +909,8 @@ public partial class MainWindow : Window
             Call = s.DisplayCall + (s.Approximate ? " ~" : ""),
             Grid = s.DisplayGrid,
             Flag = FlagImages.Get(s.FlagKey),
+            Country = CountryDisplay.Name(s.Country, s.State),
+            CountryTip = CountryDisplay.Name(s.Country, s.State),
             Snr = s.Spot.SnrDb?.ToString() ?? "",
             Miles = DistanceUnits.FormatDistance(s.DistanceMiles, _engine.Settings.DistanceUnit),
             Bearing = s.BearingDegrees is double b ? Math.Round(b).ToString() : "",
@@ -528,6 +947,14 @@ public partial class MainWindow : Window
 
     void SyncSpotRows(List<SpotRow> next)
     {
+        if (next.Count > 80 || _spotRows.Count > 80)
+        {
+            _spotRows.Clear();
+            foreach (var row in next)
+                _spotRows.Add(row);
+            return;
+        }
+
         int i = 0;
         while (i < next.Count)
         {
@@ -587,19 +1014,69 @@ public partial class MainWindow : Window
     }
 
     string FmtDist(int? miles) =>
-        miles is int m ? Math.Round(DistanceUnits.ToDisplay(m, _engine.Settings.DistanceUnit)).ToString() : "—";
+        miles is int m ? Math.Round(DistanceUnits.ToDisplay(m, _engine.Settings.DistanceUnit)).ToString("N0") : "—";
+
+    static bool TryParseTimeChoice(string? text, out int minutes)
+    {
+        minutes = 0;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string digits = new string(text.TakeWhile(char.IsDigit).ToArray());
+        return int.TryParse(digits, out minutes) && minutes > 0;
+    }
 
     static string Fmt(int? v) => v?.ToString() ?? "—";
 
     static IBrush Brush(string key) =>
         Avalonia.Application.Current?.Resources[key] as IBrush ?? Brushes.White;
+
+    static FontFamily UiFont() =>
+        Avalonia.Application.Current?.Resources["UiFont"] as FontFamily
+        ?? new FontFamily("Cascadia Mono, Consolas, Courier New");
+
+    void SpotGrid_OnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (SpotGrid.SelectedItem is not SpotRow row) return;
+        if (_engine.HasQrzLogin)
+            ShowQrzDetails(row.Call);
+        else
+            OpenQrzPage(row.Call);
+    }
+
+    void ShowSpotMenu(SpotRow spot)
+    {
+        var menu = new ContextMenu();
+        var details = new MenuItem { Header = "QRZ details" };
+        details.Click += (_, _) => ShowQrzDetails(spot.Call);
+        var browser = new MenuItem { Header = "Open QRZ in browser" };
+        browser.Click += (_, _) => OpenQrzPage(spot.Call);
+        menu.Items.Add(details);
+        menu.Items.Add(browser);
+        SpotGrid.ContextMenu = menu;
+        menu.Open(SpotGrid);
+    }
+
+    void ShowQrzDetails(string? displayCall)
+    {
+        var window = new QrzDetailsWindow(_engine, displayCall ?? "");
+        window.Show(this);
+    }
+
+    void OpenQrzPage(string? displayCall)
+    {
+        string url = QrzPage.BrowserUrl(displayCall);
+        if (!ExternalBrowser.Open(url))
+            StatusText.Text = "Could not open the QRZ page in the browser.";
+        else
+            StatusText.Text = "Opened " + url;
+    }
 }
 
-sealed class BandRowUi(Border root, TextBlock title, TextBlock stats, ProgressBar bar)
+sealed class BandRowUi(Border root, TextBlock title, TextBlock stats, TextBlock distance, ProgressBar bar)
 {
     public Border Root { get; } = root;
     public TextBlock Title { get; } = title;
     public TextBlock Stats { get; } = stats;
+    public TextBlock Distance { get; } = distance;
     public ProgressBar Bar { get; } = bar;
 }
 
@@ -610,6 +1087,8 @@ public sealed class SpotRow
     public string Call { get; set; } = "";
     public string Grid { get; set; } = "";
     public Bitmap? Flag { get; set; }
+    public string Country { get; set; } = "";
+    public string CountryTip { get; set; } = "";
     public string Snr { get; set; } = "";
     public string Miles { get; set; } = "";
     public string Bearing { get; set; } = "";
@@ -620,6 +1099,7 @@ public sealed class SpotRow
 
     public bool SameDisplay(SpotRow other) =>
         UtcText == other.UtcText && Call == other.Call && Grid == other.Grid &&
+        Country == other.Country &&
         Snr == other.Snr && Miles == other.Miles && Bearing == other.Bearing &&
         Mode == other.Mode && Source == other.Source && LogMark == other.LogMark &&
         Wanted == other.Wanted;

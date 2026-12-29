@@ -44,7 +44,8 @@ public static class PskMqttParser
                 ReceiverCall = receiver,
                 ReceiverGrid = Read(root, "rl"),
                 SenderDxcc = ReadInt(root, "sa"),
-                ReceiverDxcc = ReadInt(root, "ra")
+                ReceiverDxcc = ReadInt(root, "ra"),
+                Arrival = SpotArrival.Mqtt
             };
         }
         catch

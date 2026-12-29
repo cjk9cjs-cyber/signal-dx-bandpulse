@@ -6,6 +6,19 @@ public enum SpotSourceKind
     DxFeed = 1
 }
 
+/// <summary>
+/// How a spot entered this session. Trend uses only live MQTT spots from this run.
+/// HTTP bootstrap, cache, and DX feeds have different coverage and are excluded.
+/// </summary>
+public enum SpotArrival
+{
+    Unknown = 0,
+    Mqtt = 1,
+    HttpBootstrap = 2,
+    Cache = 3,
+    DxFeed = 4
+}
+
 public sealed class Spot
 {
     public string Id { get; set; } = "";
@@ -25,6 +38,7 @@ public sealed class Spot
     public bool SenderApproximate { get; set; }
     public bool ReceiverApproximate { get; set; }
     public string Comment { get; set; } = "";
+    public SpotArrival Arrival { get; set; }
 }
 
 public sealed class EnrichedSpot

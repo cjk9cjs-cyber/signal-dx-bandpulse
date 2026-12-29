@@ -53,7 +53,8 @@ public static class DxClusterParser
             SnrDb = snr,
             SenderCall = dx,
             ReceiverCall = spotter,
-            Comment = rest.Trim()
+            Comment = rest.Trim(),
+            Arrival = SpotArrival.DxFeed
         };
     }
 

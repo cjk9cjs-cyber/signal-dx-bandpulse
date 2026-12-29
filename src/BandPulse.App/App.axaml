@@ -16,6 +16,8 @@
     <SolidColorBrush x:Key="WarnBrush" Color="#E06C3F"/>
     <SolidColorBrush x:Key="WantedBrush" Color="#FF4545"/>
     <SolidColorBrush x:Key="WantedRowBrush" Color="#4A1212"/>
+    <SolidColorBrush x:Key="SelectedBrush" Color="#1A3A52"/>
+    <SolidColorBrush x:Key="SelectedBarBrush" Color="#F0C14A"/>
     <SolidColorBrush x:Key="UpdateButtonBrush" Color="#C45C26"/>
     <FontFamily x:Key="UiFont">avares://BandPulse/Assets/Fonts#Cascadia Mono, Cascadia Mono, Consolas, Courier New</FontFamily>
   </Application.Resources>

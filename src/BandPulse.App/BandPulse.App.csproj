@@ -42,6 +42,9 @@
     <Content Include="..\..\docs\HOWTO.md" Link="Docs\HOWTO.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Include="..\..\docs\BandPulse-HOWTO.pdf" Link="Docs\BandPulse-HOWTO.pdf" Condition="Exists('..\..\docs\BandPulse-HOWTO.pdf')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="..\..\README.md" Link="Docs\README.md">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

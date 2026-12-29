@@ -3,7 +3,7 @@
         x:Class="BandPulse.SettingsWindow"
         Title="Signal DX BandPulse — Settings"
         Icon="/Assets/BandPulse.ico"
-        Width="760" Height="620"
+        Width="760" Height="680"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}"
         FontFamily="{StaticResource UiFont}"
@@ -53,6 +53,25 @@
           </StackPanel>
         </StackPanel>
       </TabItem>
+      <TabItem Header="QRZ">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="8">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                       Text="In-app QRZ details need a QRZ XML subscription. Save your QRZ username and password here. Without a login, double-click opens the public QRZ page in the browser."/>
+            <TextBlock Text="Username"/>
+            <TextBox x:Name="QrzUserBox"/>
+            <TextBlock Text="Password"/>
+            <TextBox x:Name="QrzPasswordBox" PasswordChar="•"/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Test" Click="TestQrz_OnClick"/>
+              <TextBlock x:Name="QrzTestStatus" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+            </StackPanel>
+            <CheckBox x:Name="QrzFillBox" Content="Fill missing DX Feed grids from QRZ"/>
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"
+                       Text="Off by default. When a login is saved, BandPulse looks up missing DX Feed grids slowly, about one call every 3 seconds, and reuses cached results."/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
       <TabItem Header="Wanted">
         <StackPanel Margin="12" Spacing="8">
           <ComboBox x:Name="WantedKindBox"/>
@@ -72,14 +91,6 @@
           <CheckBox x:Name="AsBox" Content="Asia (AS)"/>
           <CheckBox x:Name="OcBox" Content="Oceania (OC)"/>
           <CheckBox x:Name="AnBox" Content="Antarctica (AN)"/>
-        </StackPanel>
-      </TabItem>
-      <TabItem Header="Log">
-        <StackPanel Margin="12" Spacing="8">
-          <TextBlock Text="Import an ADIF log to mark needed countries. Nothing here appears until a log is imported." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-          <TextBlock x:Name="LogStatus"/>
-          <Button Content="Import ADIF…" Click="Import_OnClick" HorizontalAlignment="Left"/>
-          <Button Content="Clear imported log" Click="ClearLog_OnClick" HorizontalAlignment="Left"/>
         </StackPanel>
       </TabItem>
       <TabItem Header="About">

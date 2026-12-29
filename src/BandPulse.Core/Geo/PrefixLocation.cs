@@ -40,12 +40,29 @@ public static class PrefixLocation
         ["Puerto Rico"] = (18.2, -66.5)
     };
 
+    // Coarse US call-area centers. Used only when a spotter has no grid.
+    static readonly (double Lat, double Lon)[] UsCallAreas =
+    [
+        (41.6, -93.6),  // 0
+        (42.4, -71.8),  // 1
+        (40.8, -74.2),  // 2
+        (39.9, -76.6),  // 3
+        (33.7, -84.4),  // 4
+        (32.8, -96.8),  // 5
+        (36.8, -119.8), // 6
+        (44.0, -114.0), // 7
+        (40.4, -82.9),  // 8
+        (41.9, -88.2)   // 9
+    ];
+
     public static bool TryGetLatLon(string? callsign, out double lat, out double lon, out string? country)
     {
         lat = 0;
         lon = 0;
         country = CallsignCountry.FromCall(callsign);
         if (country is null) return false;
+        if (country is "USA" && TryUsCallArea(callsign, out lat, out lon))
+            return true;
         if (!Centroids.TryGetValue(country, out var pt))
         {
             // Fall back to a coarse continent center so distance filters still have something to work with.
@@ -64,6 +81,26 @@ public static class PrefixLocation
         }
         lat = pt.Lat;
         lon = pt.Lon;
+        return true;
+    }
+
+    public static bool TryUsCallArea(string? callsign, out double lat, out double lon)
+    {
+        lat = 0;
+        lon = 0;
+        string call = Callsign.Normalize(callsign);
+        if (call.Length == 0) return false;
+        int digit = -1;
+        foreach (char c in call)
+        {
+            if (c is >= '0' and <= '9')
+            {
+                digit = c - '0';
+                break;
+            }
+        }
+        if (digit is < 0 or > 9) return false;
+        (lat, lon) = UsCallAreas[digit];
         return true;
     }
 }

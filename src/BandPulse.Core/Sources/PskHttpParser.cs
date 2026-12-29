@@ -43,7 +43,8 @@ public static class PskHttpParser
                 SenderCall = sender,
                 SenderGrid = Attr(el, "senderLocator").ToUpperInvariant(),
                 ReceiverCall = receiver,
-                ReceiverGrid = Attr(el, "receiverLocator").ToUpperInvariant()
+                ReceiverGrid = Attr(el, "receiverLocator").ToUpperInvariant(),
+                Arrival = SpotArrival.HttpBootstrap
             });
         }
 

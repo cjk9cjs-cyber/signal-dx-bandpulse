@@ -245,11 +245,22 @@ public static class CallsignCountry
             .ThenBy(t => t.Prefix, StringComparer.Ordinal)
             .ToArray();
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
     public static string? FromCall(string? callsign)
     {
         string call = Normalize(callsign);
         if (call.Length == 0) return null;
+        if (Cache.TryGetValue(call, out string? cached)) return cached;
 
+        string? found = Lookup(call);
+        if (Cache.Count < 20000)
+            Cache[call] = found;
+        return found;
+    }
+
+    static string? Lookup(string call)
+    {
         foreach (var (prefix, country) in Sorted)
         {
             // Only KG4 + two letters is Guantanamo; KG4ABC and KG4A are ordinary US calls.

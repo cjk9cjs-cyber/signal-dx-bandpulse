@@ -38,4 +38,9 @@ public sealed class AppSettings
     public bool NeededOnly { get; set; }
     public bool CheckForUpdatesOnStartup { get; set; } = true;
     public DateTime? LastPskQueryUtc { get; set; }
+    public List<SpotColumnSetting> SpotColumns { get; set; } = [];
+    public bool DxServersChosen { get; set; }
+    public bool? LogColumnVisible { get; set; }
+    public string QrzUsername { get; set; } = "";
+    public bool QrzFillDxGrids { get; set; }
 }

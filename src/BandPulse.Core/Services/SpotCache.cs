@@ -17,7 +17,10 @@ public sealed class SpotCache
         {
             var spots = JsonSerializer.Deserialize<List<Spot>>(File.ReadAllText(_path)) ?? [];
             DateTime cutoff = DateTime.UtcNow - maxAge;
-            return spots.Where(s => s.Utc >= cutoff).ToList();
+            var keep = spots.Where(s => s.Utc >= cutoff).ToList();
+            foreach (var spot in keep)
+                spot.Arrival = SpotArrival.Cache;
+            return keep;
         }
         catch
         {
@@ -31,7 +34,7 @@ public sealed class SpotCache
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
             DateTime cutoff = DateTime.UtcNow.AddHours(-2);
-            var keep = spots.Where(s => s.Utc >= cutoff).TakeLast(8000).ToList();
+            var keep = spots.Where(s => s.Utc >= cutoff).OrderBy(s => s.Utc).TakeLast(40000).ToList();
             File.WriteAllText(_path, JsonSerializer.Serialize(keep, JsonOptions));
         }
         catch

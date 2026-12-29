@@ -8,6 +8,9 @@ namespace BandPulse.Sources;
 public sealed class DxFeedSource : ISpotSource
 {
     readonly List<Task> _workers = [];
+    readonly Dictionary<string, int> _serverSpots = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, string> _serverState = new(StringComparer.OrdinalIgnoreCase);
+    readonly object _gate = new();
     CancellationTokenSource? _cts;
     int _spots;
 
@@ -20,6 +23,11 @@ public sealed class DxFeedSource : ISpotSource
     {
         _ = StopAsync();
         _spots = 0;
+        lock (_gate)
+        {
+            _serverSpots.Clear();
+            _serverState.Clear();
+        }
         string call = (settings.MyCall ?? "").Trim().ToUpperInvariant();
         var servers = settings.DxFeedServers?.Where(s => s.Enabled && !string.IsNullOrWhiteSpace(s.Host)).ToList() ?? [];
         if (!settings.DxFeedsEnabled || call.Length < 3 || servers.Count == 0)
@@ -32,7 +40,7 @@ public sealed class DxFeedSource : ISpotSource
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         foreach (var server in servers)
             _workers.Add(Task.Run(() => RunServerAsync(server, call, _cts.Token)));
-        StatusChanged?.Invoke(new SourceStatus { Id = Id, Name = Name, State = SourceState.Connecting, Detail = $"{servers.Count} server(s)" });
+        Report(SourceState.Connecting, $"{servers.Count} server(s)");
         return Task.CompletedTask;
     }
 
@@ -56,11 +64,8 @@ public sealed class DxFeedSource : ISpotSource
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                StatusChanged?.Invoke(new SourceStatus
-                {
-                    Id = Id, Name = Name, State = SourceState.Reconnecting,
-                    Detail = $"{server.Name}: {ex.Message}", SpotCount = _spots
-                });
+                SetServer(server.Name, "reconnecting: " + ex.Message);
+                Report(SourceState.Reconnecting, Summary());
                 try { await Task.Delay(delayMs, ct).ConfigureAwait(false); } catch { break; }
                 delayMs = Math.Min(delayMs * 2, 120_000);
             }
@@ -75,26 +80,65 @@ public sealed class DxFeedSource : ISpotSource
         using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
         await using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
 
+        bool sentLogin = false;
         bool loggedIn = false;
         var deadline = DateTime.UtcNow.AddSeconds(20);
+        DateTime lastLineUtc = DateTime.UtcNow;
+        DateTime lastKeepAliveUtc = DateTime.UtcNow;
+        Task<string?>? pendingRead = null;
+        SetServer(server.Name, "connecting");
+        Report(SourceState.Connecting, Summary());
+
         while (!ct.IsCancellationRequested)
         {
-            string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            pendingRead ??= reader.ReadLineAsync(ct).AsTask();
+            var finished = await Task.WhenAny(pendingRead, Task.Delay(TimeSpan.FromSeconds(45), ct)).ConfigureAwait(false);
+            if (finished != pendingRead)
+            {
+                if (DateTime.UtcNow - lastLineUtc > TimeSpan.FromMinutes(4))
+                    throw new IOException("DX feed idle");
+                if (loggedIn && DateTime.UtcNow - lastKeepAliveUtc > TimeSpan.FromSeconds(90))
+                {
+                    lastKeepAliveUtc = DateTime.UtcNow;
+                    if (DxFeedLogin.SupportsRecentSpots(server.Host, server.Name))
+                        await writer.WriteLineAsync("sh/dx 15").ConfigureAwait(false);
+                    else
+                        await writer.WriteLineAsync("").ConfigureAwait(false);
+                }
+                continue;
+            }
+
+            string? line = await pendingRead.ConfigureAwait(false);
+            pendingRead = null;
             if (line is null) throw new IOException("DX feed closed");
+            lastLineUtc = DateTime.UtcNow;
+
+            if (DxFeedLogin.IsRefused(line))
+                throw new IOException(line.Trim());
 
             if (!loggedIn)
             {
-                if (LooksLikeLoginPrompt(line) || DateTime.UtcNow > deadline)
+                if (!sentLogin && (DxFeedLogin.LooksLikePrompt(line) || DateTime.UtcNow > deadline))
                 {
                     await writer.WriteLineAsync(call).ConfigureAwait(false);
-                    loggedIn = true;
-                    StatusChanged?.Invoke(new SourceStatus
-                    {
-                        Id = Id, Name = Name, State = SourceState.Live,
-                        Detail = $"{server.Name} logged in", SpotCount = _spots
-                    });
+                    sentLogin = true;
+                    SetServer(server.Name, "login sent");
+                    Report(SourceState.Connecting, Summary());
+                    continue;
                 }
-                continue;
+
+                if (sentLogin)
+                {
+                    loggedIn = true;
+                    if (DxFeedLogin.SupportsRecentSpots(server.Host, server.Name))
+                        await writer.WriteLineAsync("sh/dx 50").ConfigureAwait(false);
+                    SetServer(server.Name, "live");
+                    Report(SourceState.Live, Summary());
+                }
+                else
+                {
+                    continue;
+                }
             }
 
             var spot = DxClusterParser.TryParse(line, DateTime.UtcNow, server.Name);
@@ -110,15 +154,37 @@ public sealed class DxFeedSource : ISpotSource
                 spot.ReceiverApproximate = true;
             }
             Interlocked.Increment(ref _spots);
+            lock (_gate)
+            {
+                _serverSpots.TryGetValue(server.Name, out int n);
+                _serverSpots[server.Name] = n + 1;
+            }
             SpotReceived?.Invoke(spot);
+            if (_spots == 1 || _spots % 25 == 0)
+                Report(SourceState.Live, Summary());
         }
     }
 
-    static bool LooksLikeLoginPrompt(string line)
+    void SetServer(string name, string state)
     {
-        string t = line.ToLowerInvariant();
-        return t.Contains("login") || t.Contains("call") || t.Contains("callsign") || t.EndsWith(":") || t.Contains("please enter");
+        lock (_gate) _serverState[name] = state;
     }
+
+    string Summary()
+    {
+        lock (_gate)
+        {
+            var parts = _serverState.Select(p =>
+            {
+                _serverSpots.TryGetValue(p.Key, out int n);
+                return $"{p.Key} {p.Value} ({n})";
+            });
+            return string.Join(" · ", parts) + $" · {_spots} spots";
+        }
+    }
+
+    void Report(SourceState state, string detail) =>
+        StatusChanged?.Invoke(new SourceStatus { Id = Id, Name = Name, State = state, Detail = detail, SpotCount = _spots });
 
     public async ValueTask DisposeAsync() => await StopAsync().ConfigureAwait(false);
 }

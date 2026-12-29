@@ -25,8 +25,8 @@
           <TextBlock Text="Radius" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <ComboBox x:Name="RadiusBox" Width="90" Margin="0,0,6,0"/>
           <ComboBox x:Name="UnitBox" Width="70" Margin="0,0,10,0"/>
-          <TextBlock Text="Window" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="WindowBox" Width="90" Margin="0,0,10,0"/>
+          <TextBlock Text="Time" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip.Tip="How far back to count activity"/>
+          <ComboBox x:Name="WindowBox" Width="100" Margin="0,0,10,0" ToolTip.Tip="How far back to count activity"/>
           <TextBlock Text="Mode" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <ComboBox x:Name="ModeBox" Width="90" Margin="0,0,10,0"/>
           <TextBlock Text="View" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -35,12 +35,17 @@
           <Button Content="Apply" Click="Apply_OnClick" Margin="0,0,6,0"/>
           <Button x:Name="UpdateBadge" Content="Update" Click="UpdateBadge_OnClick" IsVisible="False" Margin="0,0,6,0" Background="{DynamicResource WarnBrush}" Foreground="White" FontWeight="SemiBold" ToolTip.Tip="A newer version of BandPulse is available — click to download and install"/>
           <Button Content="Settings" Click="Settings_OnClick" Margin="0,0,6,0"/>
+          <Button Content="Log" Click="Log_OnClick" Margin="0,0,6,0" ToolTip.Tip="Import an ADIF log, see the record count, or clear the imported log"/>
           <Button Content="How-to" Click="Howto_OnClick"/>
         </WrapPanel>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
           <TextBlock x:Name="UtcClock" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CqBrush}" HorizontalAlignment="Right"/>
           <TextBlock Text="UTC" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
-          <TextBlock x:Name="SolarText" Foreground="{DynamicResource GoodBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0" Spacing="10">
+            <TextBlock x:Name="KText" Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="SfiText" Foreground="{DynamicResource MutedBrush}"/>
+          </StackPanel>
+          <TextBlock x:Name="SunStateText" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" Margin="0,2,0,0" FontSize="12"/>
         </StackPanel>
       </Grid>
     </Border>
@@ -50,6 +55,16 @@
         <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="1" x:Name="SourceText" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
       </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Top" Background="{DynamicResource PanelAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,4">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="Estimate" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" ToolTip.Tip="Local band estimate from your grid, sun elevation, SFI, and K index. Not a propagation forecast."/>
+        <TextBlock x:Name="EstLowText" VerticalAlignment="Center"/>
+        <TextBlock x:Name="EstMidText" VerticalAlignment="Center"/>
+        <TextBlock x:Name="EstHighText" VerticalAlignment="Center"/>
+        <TextBlock x:Name="EstTopText" VerticalAlignment="Center"/>
+      </StackPanel>
     </Border>
 
     <Grid Margin="8" RowDefinitions="2*,4,*">
@@ -65,16 +80,25 @@
       <Grid Grid.Row="2" ColumnDefinitions="2*,8,*">
         <Border Background="{DynamicResource PanelBrush}" Padding="8">
           <DockPanel>
-            <TextBlock x:Name="DetailTitle" DockPanel.Dock="Top" Text="Select a band" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
-            <DataGrid x:Name="SpotGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+              <TextBlock x:Name="DetailTitle" Text="Select a band" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Source" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+                <ComboBox x:Name="SourceFilterBox" Width="140" ToolTip.Tip="Show all spots, only PSK Reporter, or only DX Feeds"/>
+              </StackPanel>
+            </DockPanel>
+            <DataGrid x:Name="SpotGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True" DoubleTapped="SpotGrid_OnDoubleTapped">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="UTC" Binding="{Binding UtcText}" Width="70"/>
                 <DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="90"/>
                 <DataGridTextColumn Header="Grid" Binding="{Binding Grid}" Width="70"/>
-                <DataGridTemplateColumn Header="Flag" Width="50">
+                <DataGridTemplateColumn Header="Country" Width="140">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <Image Source="{Binding Flag}" Width="22" Height="15"/>
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" ToolTip.Tip="{Binding CountryTip}">
+                        <Image Source="{Binding Flag}" Width="22" Height="15" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Country}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      </StackPanel>
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>

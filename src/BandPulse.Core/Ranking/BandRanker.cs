@@ -26,10 +26,10 @@ public static class BandRanker
         IEnumerable<EnrichedSpot> spots,
         AppSettings settings,
         DateTime utcNow,
-        LogMatcher? log = null)
+        LogMatcher? log = null,
+        DateTime? liveCoverageStartUtc = null)
     {
         DateTime cutoff = utcNow.AddMinutes(-Math.Max(1, settings.WindowMinutes));
-        DateTime mid = utcNow.AddMinutes(-Math.Max(1, settings.WindowMinutes) / 2.0);
 
         var psk = spots.Where(s =>
             s.Spot.Source == SpotSourceKind.PskReporter &&
@@ -56,8 +56,6 @@ public static class BandRanker
         {
             var rows = psk.Where(s => s.Spot.Band.Equals(band, StringComparison.OrdinalIgnoreCase)).ToList();
             var stations = rows.Select(StationKey).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var earlier = rows.Where(s => s.Spot.Utc < mid).Select(StationKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            var later = rows.Where(s => s.Spot.Utc >= mid).Select(StationKey).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             var snrs = rows.Where(s => s.Spot.SnrDb is not null).Select(s => s.Spot.SnrDb!.Value).OrderBy(v => v).ToList();
             var miles = rows.Where(s => s.DistanceMiles is not null).Select(s => s.DistanceMiles!.Value).OrderBy(v => v).ToList();
 
@@ -79,7 +77,7 @@ public static class BandRanker
                 TypicalSnr = Median(snrs),
                 TypicalMiles = Median(miles.Select(m => (int)Math.Round(m)).ToList()),
                 MaxMiles = miles.Count == 0 ? null : (int)Math.Round(miles[^1]),
-                Trend = later > earlier * 1.15 ? "rising" : later < earlier * 0.85 ? "falling" : "steady",
+                Trend = BandTrend.Describe(spots, settings, band, utcNow, liveCoverageStartUtc, log),
                 DxFeedCount = dx.Count(s => s.Spot.Band.Equals(band, StringComparison.OrdinalIgnoreCase)),
                 NeededCountries = needed
             });
@@ -118,7 +116,36 @@ public static class BandRanker
                     ? ContinentOk(s, settings) && PerspectiveOk(s, settings) && NeededOk(s, settings, log)
                     : DxScopeOk(s, settings)))
             .OrderByDescending(s => s.Spot.Utc)
+            .ThenBy(s => s.DisplayCall, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>
+    /// Caps the table without pinning DX rows to the top. In the All view, if the
+    /// newest rows would hide every DX spot, the newest DX spots keep a reserved
+    /// place and the visible rows stay in time order.
+    /// </summary>
+    public static IReadOnlyList<EnrichedSpot> CapDetail(IReadOnlyList<EnrichedSpot> newestFirst, int cap, bool reserveDx)
+    {
+        if (cap < 1 || newestFirst.Count <= cap)
+            return newestFirst;
+
+        var newest = newestFirst.Take(cap).ToList();
+        if (!reserveDx || newest.Any(s => s.Spot.Source == SpotSourceKind.DxFeed))
+            return newest;
+
+        var dx = newestFirst.Where(s => s.Spot.Source == SpotSourceKind.DxFeed).Take(Math.Min(25, cap / 4)).ToList();
+        if (dx.Count == 0)
+            return newest;
+
+        var kept = newest
+            .Where(s => s.Spot.Source != SpotSourceKind.DxFeed)
+            .Take(cap - dx.Count)
+            .Concat(dx)
+            .OrderByDescending(s => s.Spot.Utc)
+            .ThenBy(s => s.DisplayCall, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return kept;
     }
 
     static string StationKey(EnrichedSpot s) =>
@@ -153,5 +180,73 @@ public static class BandRanker
     {
         if (values.Count == 0) return null;
         return values[values.Count / 2];
+    }
+
+    internal static bool TrendSpotOk(EnrichedSpot s, AppSettings settings, LogMatcher? log) =>
+        s.Spot.Source == SpotSourceKind.PskReporter &&
+        s.Spot.Arrival == SpotArrival.Mqtt &&
+        ModeOk(s.Spot.Mode, settings.ModeFilter) &&
+        ContinentOk(s, settings) &&
+        PerspectiveOk(s, settings) &&
+        NeededOk(s, settings, log);
+}
+
+/// <summary>
+/// Band trend from live MQTT coverage only. HTTP bootstrap, cache, and DX feeds
+/// are left out because their coverage is not the same as the live subscription.
+/// </summary>
+public static class BandTrend
+{
+    public const double CollectMinutes = 10;
+    public const double DeadBand = 0.20;
+    public const int MinAbsoluteChange = 3;
+
+    public static string Describe(
+        IEnumerable<EnrichedSpot> spots,
+        AppSettings settings,
+        string band,
+        DateTime utcNow,
+        DateTime? liveCoverageStartUtc,
+        LogMatcher? log = null)
+    {
+        if (liveCoverageStartUtc is not DateTime liveStart)
+            return "collecting";
+
+        double covered = (utcNow - liveStart).TotalMinutes;
+        if (covered < CollectMinutes)
+            return "collecting";
+
+        double span = Math.Min(Math.Max(1, settings.WindowMinutes), covered);
+        double half = span / 2.0;
+        DateTime earlierStart = utcNow.AddMinutes(-span);
+        DateTime mid = utcNow.AddMinutes(-half);
+
+        var live = spots.Where(s =>
+            s.Spot.Band.Equals(band, StringComparison.OrdinalIgnoreCase) &&
+            s.Spot.Utc >= earlierStart &&
+            s.Spot.Utc >= liveStart &&
+            BandRanker.TrendSpotOk(s, settings, log)).ToList();
+
+        int earlier = live.Where(s => s.Spot.Utc < mid)
+            .Select(s => s.Spot.SenderCall)
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        int later = live.Where(s => s.Spot.Utc >= mid)
+            .Select(s => s.Spot.SenderCall)
+            .Where(c => c.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+
+        int delta = later - earlier;
+        if (Math.Abs(delta) < MinAbsoluteChange)
+            return "steady";
+        if (earlier == 0)
+            return later >= MinAbsoluteChange ? "rising" : "steady";
+        if (later > earlier * (1.0 + DeadBand))
+            return "rising";
+        if (later < earlier * (1.0 - DeadBand))
+            return "falling";
+        return "steady";
     }
 }

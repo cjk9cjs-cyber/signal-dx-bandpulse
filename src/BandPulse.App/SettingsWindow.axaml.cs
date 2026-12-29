@@ -1,8 +1,8 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using BandPulse.Geo;
 using BandPulse.Models;
+using BandPulse.Qrz;
 using BandPulse.Services;
 
 namespace BandPulse;
@@ -52,6 +52,13 @@ public partial class SettingsWindow : Window
         DxScopeBox.SelectedIndex = (int)s.DxFeedScope;
         DxStatus.Text = string.Join("\n", _engine.Statuses.Where(x => x.Id is "psk" or "noaa" or "dx").Select(x => $"{x.Name}: {x.State} — {x.Detail}"));
         RenderServers();
+        QrzUserBox.Text = s.QrzUsername;
+        QrzPasswordBox.Text = "";
+        QrzPasswordBox.Watermark = _engine.QrzSecrets.HasPassword ? "Password saved" : "QRZ password";
+        QrzFillBox.IsChecked = s.QrzFillDxGrids;
+        QrzTestStatus.Text = _engine.HasQrzLogin
+            ? "A QRZ login is saved. In-app details need an XML subscription."
+            : "No QRZ login saved. Double-click opens the browser.";
         WantedKindBox.ItemsSource = new[] { "Call", "State", "Country" };
         WantedKindBox.SelectedIndex = 0;
         RefreshWanted();
@@ -62,9 +69,6 @@ public partial class SettingsWindow : Window
         AsBox.IsChecked = s.BlockedContinents.Contains("AS");
         OcBox.IsChecked = s.BlockedContinents.Contains("OC");
         AnBox.IsChecked = s.BlockedContinents.Contains("AN");
-        LogStatus.Text = _engine.Log.HasLog
-            ? $"{_engine.Log.Count} records · last import {_engine.Log.LastImportUtc:yyyy-MM-dd HH:mm} UTC"
-            : "No log imported.";
         AboutText.Text = $"{AppInfo.Creator}\nVersion {AppInfo.DisplayVersion}\n{AppInfo.VersionDate}\n\n{AppInfo.Credit}";
         UpdateStartupBox.IsChecked = s.CheckForUpdatesOnStartup;
         RefreshUpdateUi();
@@ -136,27 +140,6 @@ public partial class SettingsWindow : Window
 
     void RefreshWanted() => WantedList.ItemsSource = _engine.Wanted.Snapshot();
 
-    async void Import_OnClick(object? sender, RoutedEventArgs e)
-    {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
-        {
-            AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("ADIF") { Patterns = ["*.adi", "*.adif"] }]
-        });
-        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
-        if (paths.Count == 0) return;
-        _engine.Log.ImportFiles(paths);
-        _engine.ReloadLog();
-        Load();
-    }
-
-    void ClearLog_OnClick(object? sender, RoutedEventArgs e)
-    {
-        _engine.Log.Clear();
-        _engine.ReloadLog();
-        Load();
-    }
-
     async void Save_OnClick(object? sender, RoutedEventArgs e)
     {
         var s = _engine.Settings;
@@ -176,7 +159,15 @@ public partial class SettingsWindow : Window
         s.NoaaEnabled = NoaaBox.IsChecked == true;
         s.DxFeedsEnabled = DxBox.IsChecked == true;
         s.DxFeedScope = (DxFeedScope)Math.Max(0, DxScopeBox.SelectedIndex);
+        if (s.DxFeedsEnabled && _servers.All(x => !x.Enabled))
+        {
+            foreach (var server in _servers.Where(x =>
+                x.Host.Contains("reversebeacon", StringComparison.OrdinalIgnoreCase) ||
+                x.Host.Contains("nc7j", StringComparison.OrdinalIgnoreCase)))
+                server.Enabled = true;
+        }
         s.DxFeedServers = _servers;
+        s.DxServersChosen = true;
         s.BlockedContinents = new List<string>();
         if (NaBox.IsChecked == true) s.BlockedContinents.Add("NA");
         if (SaBox.IsChecked == true) s.BlockedContinents.Add("SA");
@@ -186,6 +177,13 @@ public partial class SettingsWindow : Window
         if (OcBox.IsChecked == true) s.BlockedContinents.Add("OC");
         if (AnBox.IsChecked == true) s.BlockedContinents.Add("AN");
         s.CheckForUpdatesOnStartup = UpdateStartupBox.IsChecked == true;
+        s.QrzUsername = (QrzUserBox.Text ?? "").Trim();
+        s.QrzFillDxGrids = QrzFillBox.IsChecked == true;
+        string typedPassword = QrzPasswordBox.Text ?? "";
+        if (s.QrzUsername.Length == 0)
+            _engine.QrzSecrets.Clear();
+        else if (typedPassword.Length > 0)
+            _engine.QrzSecrets.Save(typedPassword);
         await _engine.ApplySettingsAsync(s);
         Close();
     }
@@ -227,6 +225,24 @@ public partial class SettingsWindow : Window
             miles = DistanceUnits.RadiusMilesFromChoice(displayed, _engine.Settings.DistanceUnit);
         LoadRadiusChoices(unit, miles);
     }
+
+    async void TestQrz_OnClick(object? sender, RoutedEventArgs e)
+    {
+        string user = (QrzUserBox.Text ?? "").Trim();
+        string password = QrzPasswordBox.Text ?? "";
+        if (password.Length == 0)
+            password = _engine.QrzSecrets.Load() ?? "";
+        QrzTestStatus.Text = "Testing QRZ login…";
+        var result = await _engine.Qrz.TestLoginAsync(user, password);
+        QrzTestStatus.Text = result.Message;
+        QrzTestStatus.Foreground = result.Ok
+            ? ThemeBrush("GoodBrush")
+            : ThemeBrush("WarnBrush");
+    }
+
+    static Avalonia.Media.IBrush ThemeBrush(string key) =>
+        Avalonia.Application.Current?.Resources[key] as Avalonia.Media.IBrush
+        ?? Avalonia.Media.Brushes.Gray;
 
     void ReleaseNotes_OnClick(object? sender, RoutedEventArgs e)
     {

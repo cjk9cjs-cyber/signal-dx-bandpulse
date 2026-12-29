@@ -24,6 +24,8 @@ static class ThemeService
         Set("WarnBrush", light ? "#B84A16" : "#E06C3F");
         Set("WantedBrush", light ? "#B42318" : "#FF4545");
         Set("WantedRowBrush", light ? "#F8D4D4" : "#4A1212");
+        Set("SelectedBrush", light ? "#D7E8F4" : "#1A3A52");
+        Set("SelectedBarBrush", light ? "#8A5A00" : "#F0C14A");
     }
 
     static void Set(string key, string hex)

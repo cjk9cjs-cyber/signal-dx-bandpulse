@@ -39,8 +39,10 @@ public static class SpotEnricher
 
         double? rxMiles = DistanceOrApprox(settings.MyGrid, spot.ReceiverGrid, spot.ReceiverCall, spot.ReceiverApproximate);
         double? txMiles = DistanceOrApprox(settings.MyGrid, spot.SenderGrid, spot.SenderCall, spot.SenderApproximate);
-        bool rxNear = rxMiles is double rm && rm <= settings.RadiusMiles;
-        bool txNear = txMiles is double tm && tm <= settings.RadiusMiles;
+        bool rxApprox = string.IsNullOrWhiteSpace(spot.ReceiverGrid) && CallGridDatabase.Lookup(spot.ReceiverCall) is null;
+        bool txApprox = string.IsNullOrWhiteSpace(spot.SenderGrid) && CallGridDatabase.Lookup(spot.SenderCall) is null;
+        bool rxNear = Nearby(rxMiles, settings.RadiusMiles, rxApprox || spot.ReceiverApproximate);
+        bool txNear = Nearby(txMiles, settings.RadiusMiles, txApprox || spot.SenderApproximate);
 
         string? homeCountry = StationLocation.FromCallAndGrid(settings.MyCall, settings.MyGrid).Country;
         if (homeCountry is null && UsState.FromGrid(settings.MyGrid) is not null)
@@ -97,6 +99,16 @@ public static class SpotEnricher
         spot.ReceiverApproximate = true;
         return "";
     }
+
+    /// <summary>
+    /// Approximate prefix locations cover a whole call area or country, so a tight
+    /// radius would hide every spotter whose grid is unknown. Widen that test.
+    /// </summary>
+    public static int NearbyLimitMiles(int radiusMiles, bool approximate) =>
+        approximate ? Math.Max(radiusMiles, 1500) : radiusMiles;
+
+    static bool Nearby(double? miles, int radiusMiles, bool approximate) =>
+        miles is double m && m <= NearbyLimitMiles(radiusMiles, approximate);
 
     static double? DistanceOrApprox(string home, string grid, string call, bool approximate)
     {

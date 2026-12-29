@@ -159,6 +159,27 @@ public class CoreTests
         Assert.False(worked.Needed);
     }
 
+    [Fact]
+    public void Spot_column_layout_keeps_saved_order_and_restores_missing_columns()
+    {
+        var saved = new[]
+        {
+            new SpotColumnSetting { Key = "Call", Width = 140, Order = 0, Visible = true },
+            new SpotColumnSetting { Key = "Utc", Width = 20, Order = 1, Visible = false },
+            new SpotColumnSetting { Key = "Nope", Width = 80, Order = 2, Visible = true }
+        };
+        var layout = SpotColumnLayout.Normalize(saved);
+        Assert.Equal("Call", layout[0].Key);
+        Assert.Equal(140, layout[0].Width);
+        Assert.Equal("Utc", layout[1].Key);
+        Assert.Equal(70, layout[1].Width);
+        Assert.False(layout.Single(c => c.Key == "Utc").Visible);
+        Assert.Equal(140, SpotColumnLayout.DefaultWidth("Flag"));
+        Assert.DoesNotContain(layout, c => c.Key == "Nope");
+        Assert.Equal(SpotColumnLayout.Defaults.Length, layout.Count);
+        Assert.Contains(layout, c => c.Key == "Log" && c.Visible);
+    }
+
     static EnrichedSpot Make(string call, string band, string rxGrid, DateTime utc, int snr) => new()
     {
         Spot = new Spot

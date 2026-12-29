@@ -22,6 +22,9 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart("v","V")
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Tag must be vMAJOR.MINOR.PATCH" }
           echo "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Build how-to PDF
+        shell: pwsh
+        run: .\scripts\build-howto-pdf.ps1
       - name: Publish Windows
         run: dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
       - name: Install Inno Setup
@@ -54,6 +57,7 @@ jobs:
       - name: Publish Linux
         run: |
           dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r linux-x64 --self-contained true -o artifacts/publish/linux-x64
+          test -f artifacts/publish/linux-x64/Docs/HOWTO.md
           mkdir -p artifacts/release
           tar -C artifacts/publish/linux-x64 -czf "artifacts/release/BandPulse-${VERSION}-linux-x64.tar.gz" .
       - name: Upload Linux assets
