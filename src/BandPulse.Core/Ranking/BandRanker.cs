@@ -121,32 +121,101 @@ public static class BandRanker
     }
 
     /// <summary>
-    /// Caps the table without pinning DX rows to the top. In the All view, if the
-    /// newest rows would hide every DX spot, the newest DX spots keep a reserved
-    /// place and the visible rows stay in time order.
+    /// Keeps the newest DX spot for each feed, station, and band.
+    /// </summary>
+    public static IReadOnlyList<EnrichedSpot> CollapseDuplicateDxStations(IReadOnlyList<EnrichedSpot> spots)
+    {
+        var kept = new List<EnrichedSpot>(spots.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var spot in spots.OrderByDescending(s => s.Spot.Utc).ThenBy(s => s.DisplayCall, StringComparer.OrdinalIgnoreCase))
+        {
+            if (spot.Spot.Source == SpotSourceKind.DxFeed)
+            {
+                string key = $"{FeedKey(spot)}|{spot.Spot.SenderCall}|{spot.Spot.Band}";
+                if (!seen.Add(key)) continue;
+            }
+            kept.Add(spot);
+        }
+        return kept;
+    }
+
+    /// <summary>
+    /// Caps the table. A single-source filter stays newest first. The All view
+    /// gives each active feed a fair share, hands unused rows to the others,
+    /// and mixes the feeds so the top of the table is a blend.
     /// </summary>
     public static IReadOnlyList<EnrichedSpot> CapDetail(IReadOnlyList<EnrichedSpot> newestFirst, int cap, bool reserveDx)
     {
-        if (cap < 1 || newestFirst.Count <= cap)
-            return newestFirst;
-
-        var newest = newestFirst.Take(cap).ToList();
-        if (!reserveDx || newest.Any(s => s.Spot.Source == SpotSourceKind.DxFeed))
-            return newest;
-
-        var dx = newestFirst.Where(s => s.Spot.Source == SpotSourceKind.DxFeed).Take(Math.Min(25, cap / 4)).ToList();
-        if (dx.Count == 0)
-            return newest;
-
-        var kept = newest
-            .Where(s => s.Spot.Source != SpotSourceKind.DxFeed)
-            .Take(cap - dx.Count)
-            .Concat(dx)
-            .OrderByDescending(s => s.Spot.Utc)
-            .ThenBy(s => s.DisplayCall, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        return kept;
+        if (cap < 1) return [];
+        if (!reserveDx)
+            return newestFirst.Count <= cap ? newestFirst : newestFirst.Take(cap).ToList();
+        return BalanceFeeds(newestFirst, cap);
     }
+
+    public static IReadOnlyList<EnrichedSpot> BalanceFeeds(IReadOnlyList<EnrichedSpot> newestFirst, int cap)
+    {
+        if (cap < 1 || newestFirst.Count == 0) return [];
+
+        var groups = newestFirst
+            .GroupBy(FeedKey, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(s => s.Spot.Utc).ThenBy(s => s.DisplayCall, StringComparer.OrdinalIgnoreCase).ToList())
+            .OrderByDescending(g => g[0].Spot.Utc)
+            .ThenBy(g => FeedKey(g[0]), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (groups.Count == 1)
+            return groups[0].Take(cap).ToList();
+
+        int[] quota = FairShares(groups.Select(g => g.Count).ToList(), cap);
+        var selected = new List<EnrichedSpot>[groups.Count];
+        for (int i = 0; i < groups.Count; i++)
+            selected[i] = groups[i].Take(quota[i]).ToList();
+
+        var mixed = new List<EnrichedSpot>(Math.Min(cap, newestFirst.Count));
+        var index = new int[selected.Length];
+        while (mixed.Count < cap)
+        {
+            bool any = false;
+            for (int i = 0; i < selected.Length && mixed.Count < cap; i++)
+            {
+                if (index[i] >= selected[i].Count) continue;
+                mixed.Add(selected[i][index[i]++]);
+                any = true;
+            }
+            if (!any) break;
+        }
+        return mixed;
+    }
+
+    static int[] FairShares(IReadOnlyList<int> available, int cap)
+    {
+        int n = available.Count;
+        var quota = new int[n];
+        int share = cap / n;
+        int remaining = cap;
+        for (int i = 0; i < n; i++)
+        {
+            quota[i] = Math.Min(available[i], share);
+            remaining -= quota[i];
+        }
+
+        while (remaining > 0)
+        {
+            bool any = false;
+            for (int i = 0; i < n && remaining > 0; i++)
+            {
+                if (quota[i] >= available[i]) continue;
+                quota[i]++;
+                remaining--;
+                any = true;
+            }
+            if (!any) break;
+        }
+        return quota;
+    }
+
+    static string FeedKey(EnrichedSpot spot) =>
+        string.IsNullOrWhiteSpace(spot.Spot.SourceName) ? spot.Spot.Source.ToString() : spot.Spot.SourceName;
 
     static string StationKey(EnrichedSpot s) =>
         s.Spot.Source == SpotSourceKind.PskReporter ? s.Spot.SenderCall : s.Spot.SenderCall;

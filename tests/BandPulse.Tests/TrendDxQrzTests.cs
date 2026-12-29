@@ -77,6 +77,7 @@ public class TrendDxQrzTests
             {
                 Id = "dx1",
                 Source = SpotSourceKind.DxFeed,
+                SourceName = "Reverse Beacon Network",
                 SenderCall = "DL1ABC",
                 ReceiverCall = "W9AAA",
                 Band = "20m",
@@ -111,9 +112,111 @@ public class TrendDxQrzTests
         var capped = BandRanker.CapDetail(many, 8, reserveDx: true);
         Assert.Equal(8, capped.Count);
         Assert.Contains(capped, s => s.Spot.Source == SpotSourceKind.DxFeed);
-        Assert.True(capped.Zip(capped.Skip(1), (a, b) => a.Spot.Utc >= b.Spot.Utc).All(x => x));
-        Assert.NotEqual(SpotSourceKind.DxFeed, capped[0].Spot.Source);
+        Assert.Equal(SpotSourceKind.PskReporter, capped[0].Spot.Source);
+        Assert.Equal(SpotSourceKind.DxFeed, capped[1].Spot.Source);
+        Assert.True(capped.Where(s => s.Spot.Source == SpotSourceKind.PskReporter)
+            .Zip(capped.Where(s => s.Spot.Source == SpotSourceKind.PskReporter).Skip(1), (a, b) => a.Spot.Utc >= b.Spot.Utc)
+            .All(x => x));
     }
+
+    [Fact]
+    public void All_view_gives_each_feed_a_share_and_mixes_the_top()
+    {
+        var now = new DateTime(2026, 12, 29, 23, 0, 0, DateTimeKind.Utc);
+        var rows = Feed("PSK Reporter", SpotSourceKind.PskReporter, now.AddMinutes(-6), 10)
+            .Concat(Feed("Reverse Beacon Network", SpotSourceKind.DxFeed, now, 10))
+            .Concat(Feed("NC7J DX Cluster", SpotSourceKind.DxFeed, now.AddMinutes(-1), 10))
+            .OrderByDescending(s => s.Spot.Utc)
+            .ToList();
+
+        var mixed = BandRanker.CapDetail(rows, 9, reserveDx: true);
+        Assert.Equal(9, mixed.Count);
+        Assert.Equal(new[] { "Reverse Beacon Network", "NC7J DX Cluster", "PSK Reporter" }, mixed.Take(3).Select(s => s.Spot.SourceName));
+        Assert.Equal(3, mixed.Count(s => s.Spot.SourceName == "PSK Reporter"));
+        Assert.Equal(3, mixed.Count(s => s.Spot.SourceName == "Reverse Beacon Network"));
+        Assert.Equal(3, mixed.Count(s => s.Spot.SourceName == "NC7J DX Cluster"));
+        foreach (var feed in mixed.GroupBy(s => s.Spot.SourceName))
+            Assert.True(feed.Zip(feed.Skip(1), (a, b) => a.Spot.Utc >= b.Spot.Utc).All(x => x));
+    }
+
+    [Fact]
+    public void All_view_gives_unused_share_to_feeds_that_still_have_spots()
+    {
+        var now = new DateTime(2026, 12, 29, 23, 0, 0, DateTimeKind.Utc);
+        var rows = Feed("PSK Reporter", SpotSourceKind.PskReporter, now.AddMinutes(-6), 10)
+            .Concat(Feed("Reverse Beacon Network", SpotSourceKind.DxFeed, now, 10))
+            .Concat(Feed("NC7J DX Cluster", SpotSourceKind.DxFeed, now.AddMinutes(-1), 1))
+            .OrderByDescending(s => s.Spot.Utc)
+            .ToList();
+
+        var mixed = BandRanker.CapDetail(rows, 9, reserveDx: true);
+        Assert.Equal(9, mixed.Count);
+        Assert.Equal(1, mixed.Count(s => s.Spot.SourceName == "NC7J DX Cluster"));
+        Assert.Equal(8, mixed.Count(s => s.Spot.SourceName != "NC7J DX Cluster"));
+        Assert.Contains(mixed.Take(3), s => s.Spot.SourceName == "PSK Reporter");
+        Assert.Contains(mixed.Take(3), s => s.Spot.SourceName == "Reverse Beacon Network");
+        Assert.Contains(mixed.Take(3), s => s.Spot.SourceName == "NC7J DX Cluster");
+    }
+
+    [Fact]
+    public void Single_source_cap_stays_newest_first()
+    {
+        var now = new DateTime(2026, 12, 29, 23, 0, 0, DateTimeKind.Utc);
+        var rows = Feed("PSK Reporter", SpotSourceKind.PskReporter, now, 6)
+            .OrderByDescending(s => s.Spot.Utc)
+            .ToList();
+        var capped = BandRanker.CapDetail(rows, 4, reserveDx: false);
+        Assert.Equal(4, capped.Count);
+        Assert.True(capped.Zip(capped.Skip(1), (a, b) => a.Spot.Utc >= b.Spot.Utc).All(x => x));
+        Assert.Equal(now, capped[0].Spot.Utc);
+    }
+
+    [Fact]
+    public void Duplicate_dx_spots_of_the_same_station_keep_the_newest()
+    {
+        var now = new DateTime(2026, 12, 29, 23, 0, 0, DateTimeKind.Utc);
+        var older = Dx("Reverse Beacon Network", "W1AW", now.AddMinutes(-2), "old");
+        var newer = Dx("Reverse Beacon Network", "W1AW", now, "new");
+        var other = Dx("NC7J DX Cluster", "W1AW", now.AddMinutes(-1), "cluster");
+        var collapsed = BandRanker.CollapseDuplicateDxStations([older, newer, other]);
+        Assert.Equal(2, collapsed.Count);
+        Assert.Contains(collapsed, s => s.Spot.Id == "new");
+        Assert.Contains(collapsed, s => s.Spot.Id == "cluster");
+        Assert.DoesNotContain(collapsed, s => s.Spot.Id == "old");
+    }
+
+    static List<EnrichedSpot> Feed(string name, SpotSourceKind kind, DateTime newest, int count) =>
+        Enumerable.Range(0, count).Select(i => new EnrichedSpot
+        {
+            Spot = new Spot
+            {
+                Id = name + i,
+                Source = kind,
+                SourceName = name,
+                SenderCall = "K1AAA",
+                Band = "20m",
+                Mode = kind == SpotSourceKind.DxFeed ? "CW" : "FT8",
+                Utc = newest.AddSeconds(-i),
+                Arrival = kind == SpotSourceKind.DxFeed ? SpotArrival.DxFeed : SpotArrival.Mqtt
+            },
+            DisplayCall = "K1AAA"
+        }).ToList();
+
+    static EnrichedSpot Dx(string source, string call, DateTime utc, string id) => new()
+    {
+        Spot = new Spot
+        {
+            Id = id,
+            Source = SpotSourceKind.DxFeed,
+            SourceName = source,
+            SenderCall = call,
+            Band = "20m",
+            Mode = "CW",
+            Utc = utc,
+            Arrival = SpotArrival.DxFeed
+        },
+        DisplayCall = call
+    };
 
     [Fact]
     public void Dx_login_prompt_ignores_banner_callsign_text()

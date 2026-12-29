@@ -130,6 +130,18 @@ public sealed class BandPulseEngine : IAsyncDisposable
                     spot.FrequencyHz == existing.FrequencyHz)
                     return;
                 spot.Id = key;
+                foreach (string stale in _spots.Values
+                    .Where(s => s.Source == SpotSourceKind.DxFeed
+                        && s.Id != key
+                        && s.SourceName.Equals(spot.SourceName, StringComparison.OrdinalIgnoreCase)
+                        && s.SenderCall.Equals(spot.SenderCall, StringComparison.OrdinalIgnoreCase)
+                        && s.Band.Equals(spot.Band, StringComparison.OrdinalIgnoreCase))
+                    .Select(s => s.Id)
+                    .ToList())
+                {
+                    _spots.Remove(stale);
+                    _enriched.Remove(stale);
+                }
             }
             _spots[spot.Id] = spot;
             _enriched.Remove(spot.Id);
@@ -241,6 +253,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
                 rows = rows.Where(s => s.Spot.Source == SpotSourceKind.PskReporter).ToList();
             else if (string.Equals(sourceFilter, "DX Feeds", StringComparison.OrdinalIgnoreCase))
                 rows = rows.Where(s => s.Spot.Source == SpotSourceKind.DxFeed).ToList();
+            rows = BandRanker.CollapseDuplicateDxStations(rows).ToList();
             detailTotal = rows.Count;
             bool reserveDx = string.IsNullOrWhiteSpace(sourceFilter) ||
                              sourceFilter.Equals("All", StringComparison.OrdinalIgnoreCase);
