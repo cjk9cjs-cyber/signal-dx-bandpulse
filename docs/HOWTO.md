@@ -123,7 +123,7 @@ DX Feeds are optional. They listen to public spotting networks. They do not tran
 
 Most cluster spots do not include a grid. BandPulse then estimates the spotter from the callsign. For a US call, that estimate is the call area, not one point in the middle of the country. The call is marked with `~`, and the nearby test is widened so a short radius does not hide every approximate spotter. Treat those distances as a region, not as a precise location.
 
-The status bar shows whether each feed is connecting or live, and how many cluster spots arrived. If spots arrived but none are in the table, the status line says they did not match the current scope, time range, or mode.
+The status bar shows whether each feed is connecting or live, and how many cluster spots arrived. If spots arrived but none are in the table, the status line says they did not match the current scope, time range, or mode. A local CW Skimmer that is not running shows “waiting for CW Skimmer”, and BandPulse checks again about once a minute.
 
 Only one program can usually log in to a cluster with the same callsign. If BandPulse says the login was refused because the call already has a session, close the other program that is using that call, or wait and let BandPulse reconnect.
 

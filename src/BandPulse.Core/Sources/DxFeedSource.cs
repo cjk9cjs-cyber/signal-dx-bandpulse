@@ -64,8 +64,16 @@ public sealed class DxFeedSource : ISpotSource
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
+                if (DxFeedLocal.IsLocal(server))
+                {
+                    SetServer(server.Name, DxFeedLocal.Waiting);
+                    Report(OverallState(), Summary());
+                    try { await Task.Delay(DxFeedLocal.RetryInterval, ct).ConfigureAwait(false); } catch { break; }
+                    continue;
+                }
+
                 SetServer(server.Name, "reconnecting: " + ex.Message);
-                Report(SourceState.Reconnecting, Summary());
+                Report(OverallState(), Summary());
                 int waitMs = delayMs;
                 var retry = System.Text.RegularExpressions.Regex.Match(ex.Message, @"retry in (\d+) seconds", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 if (retry.Success && int.TryParse(retry.Groups[1].Value, out int seconds))
@@ -236,6 +244,18 @@ public sealed class DxFeedSource : ISpotSource
                 return $"{p.Key} {p.Value} ({n})";
             });
             return string.Join(" · ", parts) + $" · {_spots} spots";
+        }
+    }
+
+    SourceState OverallState()
+    {
+        lock (_gate)
+        {
+            if (_serverState.Values.Any(state => state.StartsWith("live", StringComparison.OrdinalIgnoreCase)))
+                return SourceState.Live;
+            if (_serverState.Values.Any(state => state.StartsWith("reconnecting", StringComparison.OrdinalIgnoreCase)))
+                return SourceState.Reconnecting;
+            return SourceState.Connecting;
         }
     }
 
