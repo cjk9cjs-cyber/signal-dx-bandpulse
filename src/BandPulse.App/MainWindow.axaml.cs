@@ -38,6 +38,9 @@ public partial class MainWindow : Window
     ReleaseUpdateInfo? _availableUpdate;
     string? _selectedBand;
     string? _selectedSpotKey;
+    string? _sortKey;
+    bool _sortDescending;
+    Point? _headerPress;
     bool _ready;
     bool _loadingControls;
     bool _uiDirty;
@@ -73,6 +76,9 @@ public partial class MainWindow : Window
         SourceFilterBox.SelectionChanged += (_, _) =>
         {
             if (!_ready) return;
+            _sortKey = null;
+            _sortDescending = false;
+            UpdateSortHeaders();
             RequestRefresh();
         };
         _clock.Tick += (_, _) => UtcClock.Text = DateTime.UtcNow.ToString("HH:mm:ss");
@@ -83,19 +89,19 @@ public partial class MainWindow : Window
             await StartAsync();
         };
         PositionChanged += (_, _) => NoteWindowChanged();
-        Resized += (_, _) =>
+        Resized += (_, e) =>
         {
             NoteWindowChanged();
-            ApplyBreakdownLayout();
-            ApplyMainRowSplit();
+            ApplyLiveLayout(e.ClientSize.Width, e.ClientSize.Height);
+            Dispatcher.UIThread.Post(() => ApplyLiveLayout(ClientSize.Width, ClientSize.Height));
         };
+        SizeChanged += (_, e) => ApplyLiveLayout(e.NewSize.Width, e.NewSize.Height);
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty)
             {
                 NoteWindowChanged();
-                ApplyBreakdownLayout();
-                ApplyMainRowSplit();
+                ApplyLiveLayout(ClientSize.Width, ClientSize.Height);
             }
         };
         Closed += async (_, _) =>
@@ -178,8 +184,7 @@ public partial class MainWindow : Window
         LoadControls();
         ApplySpotColumns(_engine.Settings.SpotColumns);
         ApplyLogColumnVisibility();
-        ApplyBreakdownLayout();
-        ApplyMainRowSplit();
+        ApplyLiveLayout(ClientSize.Width, ClientSize.Height);
         StretchLastSpotColumn();
         if (!Maidenhead.IsValid(_engine.Settings.MyGrid))
             await PromptGridAsync();
@@ -511,7 +516,11 @@ public partial class MainWindow : Window
 
         string sources = string.Join("   ", _engine.Statuses.Select(s =>
             string.IsNullOrWhiteSpace(s.Detail) ? $"{s.Name}: {s.State}" : $"{s.Name}: {s.State} ({s.Detail})"));
-        if (SourceText.Text != sources) SourceText.Text = sources;
+        if (SourceText.Text != sources)
+        {
+            SourceText.Text = sources;
+            ToolTip.SetTip(SourceText, sources);
+        }
         if (_statusNote is null && !string.IsNullOrWhiteSpace(view.DxNote) && StatusText.Text != status + "  ·  " + view.DxNote)
             StatusText.Text = status + "  ·  " + view.DxNote;
         NeededOnlyBox.IsVisible = _engine.Log.HasLog;
@@ -773,6 +782,8 @@ public partial class MainWindow : Window
             }
         }
         SpotGrid.AddHandler(ContextRequestedEvent, SpotGrid_OnContextRequested, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        SpotGrid.AddHandler(PointerPressedEvent, SpotGrid_OnHeaderPressed, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        SpotGrid.AddHandler(PointerReleasedEvent, SpotGrid_OnHeaderReleased, Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     void SpotColumn_OnPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -1189,6 +1200,7 @@ public partial class MainWindow : Window
         var next = detail.Select(s => new SpotRow
         {
             Key = $"{s.Spot.Id}|{s.DisplayCall}|{s.Spot.Utc:O}",
+            Utc = s.Spot.Utc,
             UtcText = s.Spot.Utc.ToString("HH:mm:ss"),
             Call = s.DisplayCall + (s.Approximate ? " ~" : ""),
             Grid = s.DisplayGrid,
@@ -1196,8 +1208,11 @@ public partial class MainWindow : Window
             Country = CountryDisplay.Name(s.Country, s.State),
             CountryTip = CountryDisplay.Name(s.Country, s.State),
             Snr = s.Spot.SnrDb?.ToString() ?? "",
+            SnrValue = s.Spot.SnrDb,
             Miles = DistanceUnits.FormatDistance(s.DistanceMiles, _engine.Settings.DistanceUnit),
+            MilesValue = s.DistanceMiles,
             Bearing = s.BearingDegrees is double b ? Math.Round(b).ToString() : "",
+            BearingValue = s.BearingDegrees,
             Mode = s.Spot.Mode,
             Source = s.Spot.SourceName,
             LogMark = _engine.Log.HasLog ? s.LogMark : "",
@@ -1208,7 +1223,7 @@ public partial class MainWindow : Window
         Vector offset = scroll?.Offset ?? default;
         string? selected = _selectedSpotKey ?? (SpotGrid.SelectedItem as SpotRow)?.Key;
 
-        SyncSpotRows(next);
+        SyncSpotRows(SortSpotRows(next));
 
         if (!string.IsNullOrWhiteSpace(selected))
         {
@@ -1249,9 +1264,16 @@ public partial class MainWindow : Window
         StretchLastSpotColumn();
     }
 
-    void ApplyBreakdownLayout()
+    void ApplyLiveLayout(double width, double height)
     {
-        double windowWidth = Bounds.Width > 0 ? Bounds.Width : Width;
+        ApplyBreakdownLayout(width);
+        ApplyMainRowSplit(height);
+        ApplyStatusWidths(width);
+    }
+
+    void ApplyBreakdownLayout(double? widthOverride = null)
+    {
+        double windowWidth = widthOverride is > 0 ? widthOverride.Value : (ClientSize.Width > 0 ? ClientSize.Width : (Bounds.Width > 0 ? Bounds.Width : Width));
         bool open = BreakdownPanelLayout.IsOpen(_engine.Settings.BreakdownPanelOpen, windowWidth);
         double width = BreakdownPanelLayout.ClampWidth(_engine.Settings.BreakdownPanelWidth);
         _applyingBreakdown = true;
@@ -1269,9 +1291,17 @@ public partial class MainWindow : Window
         }
     }
 
-    void ApplyMainRowSplit()
+    void ApplyStatusWidths(double? widthOverride = null)
     {
-        double height = Bounds.Height > 0 ? Bounds.Height : Height;
+        double width = widthOverride is > 0 ? widthOverride.Value : (ClientSize.Width > 0 ? ClientSize.Width : (Bounds.Width > 0 ? Bounds.Width : Width));
+        double half = Math.Max(140, (width - 36) / 2);
+        StatusText.MaxWidth = half;
+        SourceText.MaxWidth = half;
+    }
+
+    void ApplyMainRowSplit(double? heightOverride = null)
+    {
+        double height = heightOverride is > 0 ? heightOverride.Value : (ClientSize.Height > 0 ? ClientSize.Height : (Bounds.Height > 0 ? Bounds.Height : Height));
         bool preferSpots = BreakdownPanelLayout.PreferSpotsHeight(height);
         MainSplitGrid.RowDefinitions[0].Height = new GridLength(preferSpots ? 1.15 : 2, GridUnitType.Star);
         MainSplitGrid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
@@ -1329,11 +1359,82 @@ public partial class MainWindow : Window
 
     void SyncSpotRows(List<SpotRow> next)
     {
-        // Always rebuild in the engine order. The All view is mixed, not newest-first,
-        // and an in-place move can leave the grid showing a stale order.
+        // Rebuild in the requested order. All defaults to the mixed feed order.
+        // A header sort is reapplied on each refresh and cleared by the next click.
         _spotRows.Clear();
         foreach (var row in next)
             _spotRows.Add(row);
+    }
+
+    List<SpotRow> SortSpotRows(List<SpotRow> rows) =>
+        SpotTableSort.Apply(rows, _sortKey, _sortDescending, SortValue);
+
+    IComparable? SortValue(SpotRow row) => _sortKey switch
+    {
+        "Utc" => row.Utc,
+        "Call" => row.Call,
+        "Grid" => row.Grid,
+        "Flag" => row.Country,
+        "Snr" => row.SnrValue,
+        "Miles" => row.MilesValue,
+        "Bearing" => row.BearingValue,
+        "Mode" => row.Mode,
+        "Source" => row.Source,
+        "Log" => row.LogMark,
+        _ => null
+    };
+
+    void SpotGrid_OnHeaderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Source is Visual visual && HeaderFrom(visual) is not null)
+            _headerPress = e.GetPosition(SpotGrid);
+    }
+
+    void SpotGrid_OnHeaderReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (_headerPress is not Point start || e.Source is not Visual visual) return;
+        _headerPress = null;
+        if (e.InitialPressMouseButton != MouseButton.Left) return;
+        var header = HeaderFrom(visual);
+        if (header is null) return;
+        var end = e.GetPosition(SpotGrid);
+        if (Math.Abs(end.X - start.X) > 4 || Math.Abs(end.Y - start.Y) > 4) return;
+        var column = ColumnFromHeader(header);
+        if (column is null || !_columnKeys.TryGetValue(column, out string? key)) return;
+        (_sortKey, _sortDescending) = SpotTableSort.Next(_sortKey, _sortDescending, key);
+        UpdateSortHeaders();
+        if (_lastView is not null) ShowDetail(_lastView);
+    }
+
+    static DataGridColumnHeader? HeaderFrom(Visual visual) =>
+        visual as DataGridColumnHeader ?? visual.FindAncestorOfType<DataGridColumnHeader>();
+
+    void UpdateSortHeaders()
+    {
+        foreach (var pair in _columnKeys)
+        {
+            string title = pair.Value switch
+            {
+                "Flag" => "Country",
+                "Snr" => "dB",
+                "Miles" => DistanceUnits.ColumnHeader(_engine.Settings.DistanceUnit),
+                "Bearing" => "Brg",
+                _ => pair.Value
+            };
+            if (pair.Value == "Utc") title = "UTC";
+            if (_sortKey == pair.Value)
+                title += _sortDescending ? " ▼" : " ▲";
+            if (pair.Value == "Log")
+            {
+                var header = new TextBlock { Text = title };
+                ToolTip.SetTip(header, "Shows worked, new band, new grid, or new country after an ADIF log is imported. Hidden until a log is imported.");
+                pair.Key.Header = header;
+            }
+            else
+            {
+                pair.Key.Header = title;
+            }
+        }
     }
 
     void LoadRadiusControls(AppSettings s)
@@ -1434,6 +1535,7 @@ sealed class BandRowUi(Border root, TextBlock title, TextBlock stats, TextBlock 
 public sealed class SpotRow
 {
     public string Key { get; set; } = "";
+    public DateTime Utc { get; set; }
     public string UtcText { get; set; } = "";
     public string Call { get; set; } = "";
     public string Grid { get; set; } = "";
@@ -1441,8 +1543,11 @@ public sealed class SpotRow
     public string Country { get; set; } = "";
     public string CountryTip { get; set; } = "";
     public string Snr { get; set; } = "";
+    public int? SnrValue { get; set; }
     public string Miles { get; set; } = "";
+    public double? MilesValue { get; set; }
     public string Bearing { get; set; } = "";
+    public double? BearingValue { get; set; }
     public string Mode { get; set; } = "";
     public string Source { get; set; } = "";
     public string LogMark { get; set; } = "";

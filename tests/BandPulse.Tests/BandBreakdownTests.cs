@@ -54,6 +54,27 @@ public class BandBreakdownTests
     }
 
     [Fact]
+    public void Column_sort_click_sorts_and_the_next_click_restores_default_order()
+    {
+        var first = SpotTableSort.Next(null, false, "Call");
+        Assert.Equal("Call", first.Key);
+        Assert.False(first.Descending);
+
+        var cleared = SpotTableSort.Next(first.Key, first.Descending, "Call");
+        Assert.Null(cleared.Key);
+
+        var utc = SpotTableSort.Next(null, false, "Utc");
+        Assert.Equal("Utc", utc.Key);
+        Assert.True(utc.Descending);
+
+        var rows = new[] { "mix-b", "mix-a", "mix-c" };
+        var sorted = SpotTableSort.Apply(rows, "Call", false, row => row);
+        Assert.Equal(new[] { "mix-a", "mix-b", "mix-c" }, sorted);
+        var restored = SpotTableSort.Apply(rows, null, false, row => row);
+        Assert.Equal(rows, restored);
+    }
+
+    [Fact]
     public void Last_column_stretch_fills_unused_table_width()
     {
         Assert.Equal(220, SpotColumnLayout.StretchedWidth(120, 400, 620));

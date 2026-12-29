@@ -92,6 +92,7 @@ A `~` after a call means the location is approximate. That usually happens on a 
 You can rearrange the table:
 
 - Drag a column border to change the width.
+- Click a column header to sort the current view. Click the same header again to return to the default order. In All, the default order is the mixed feed order.
 - Drag a column header to change the order.
 - Right-click a header to move the column left or right, show or hide columns, or reset the layout.
 - At least one column stays visible.
