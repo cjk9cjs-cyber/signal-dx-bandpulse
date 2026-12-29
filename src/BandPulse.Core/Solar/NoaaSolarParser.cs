@@ -3,9 +3,15 @@ using System.Text.Json;
 
 namespace BandPulse.Solar;
 
+public readonly record struct SolarReading(double Value, DateTime? ObservedUtc);
+
 public static class NoaaSolarParser
 {
-    public static double? ParseKIndex(string json)
+    public static double? ParseKIndex(string json) => ParseKIndexReading(json)?.Value;
+
+    public static double? ParseSolarFlux(string json) => ParseSolarFluxReading(json)?.Value;
+
+    public static SolarReading? ParseKIndexReading(string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
@@ -25,12 +31,15 @@ public static class NoaaSolarParser
 
         if (newest is null) return null;
         var last = newest.Value;
-        if (last.TryGetProperty("estimated_kp", out var ek) && ek.TryGetDouble(out double ekv)) return ekv;
-        if (last.TryGetProperty("kp_index", out var ki) && ki.TryGetDouble(out double kiv)) return kiv;
-        return null;
+        double? value = null;
+        if (last.TryGetProperty("estimated_kp", out var ek) && ek.TryGetDouble(out double ekv)) value = ekv;
+        else if (last.TryGetProperty("kp_index", out var ki) && ki.TryGetDouble(out double kiv)) value = kiv;
+        if (value is null) return null;
+        DateTime? observed = newestTime == DateTime.MinValue ? null : newestTime;
+        return new SolarReading(value.Value, observed);
     }
 
-    public static double? ParseSolarFlux(string json)
+    public static SolarReading? ParseSolarFluxReading(string json)
     {
         using var doc = JsonDocument.Parse(json);
         if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
@@ -60,7 +69,9 @@ public static class NoaaSolarParser
                 sawTimed = true;
             }
         }
-        return flux;
+
+        if (flux is null) return null;
+        return new SolarReading(flux.Value, sawTimed ? newestTime : null);
     }
 
     static DateTime? ReadTime(JsonElement row)

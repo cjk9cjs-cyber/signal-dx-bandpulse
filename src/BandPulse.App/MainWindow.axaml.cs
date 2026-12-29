@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     readonly DispatcherTimer _uiRefresh = new() { Interval = TimeSpan.FromSeconds(3) };
     readonly DispatcherTimer _conditionsRefresh = new() { Interval = TimeSpan.FromMinutes(3) };
+    readonly DispatcherTimer _columnSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    readonly DispatcherTimer _windowSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly Dictionary<string, BandRowUi> _bandRows = new(StringComparer.OrdinalIgnoreCase);
     readonly ObservableCollection<SpotRow> _spotRows = [];
     ReleaseUpdateInfo? _availableUpdate;
@@ -40,6 +42,13 @@ public partial class MainWindow : Window
     bool _checkingUpdates;
     bool _downloadingUpdate;
     bool _applyingColumns;
+    bool _applyingWindow;
+    double _normalLeft;
+    double _normalTop;
+    double _normalWidth = 1440;
+    double _normalHeight = 920;
+    bool _haveNormalBounds;
+    WindowState _seenWindowState = WindowState.Normal;
     bool _refreshing;
     bool _refreshAgain;
     BandView? _lastView;
@@ -50,6 +59,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ApplySavedWindowPlacement();
         UnitBox.ItemsSource = new[] { "mi", "km" };
         UnitBox.SelectionChanged += UnitBox_OnSelectionChanged;
         WindowBox.ItemsSource = new[] { "15 min", "30 min", "60 min" };
@@ -64,15 +74,42 @@ public partial class MainWindow : Window
         };
         _clock.Tick += (_, _) => UtcClock.Text = DateTime.UtcNow.ToString("HH:mm:ss");
         _clock.Start();
-        Opened += async (_, _) => await StartAsync();
+        Opened += async (_, _) =>
+        {
+            await Dispatcher.UIThread.InvokeAsync(ApplySavedWindowPlacement);
+            await StartAsync();
+        };
+        PositionChanged += (_, _) => NoteWindowChanged();
+        Resized += (_, _) => NoteWindowChanged();
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == WindowStateProperty)
+                NoteWindowChanged();
+        };
         Closed += async (_, _) =>
         {
             _uiRefresh.Stop();
             _conditionsRefresh.Stop();
             _clock.Stop();
+            FlushSpotColumns();
+            FlushWindowPlacement();
             await _engine.DisposeAsync();
         };
-        _engine.Changed += () => _uiDirty = true;
+        _engine.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            _uiDirty = true;
+            if (_ready) UpdateConditions();
+        });
+        _columnSave.Tick += (_, _) =>
+        {
+            _columnSave.Stop();
+            SaveSpotColumns();
+        };
+        _windowSave.Tick += (_, _) =>
+        {
+            _windowSave.Stop();
+            SaveWindowPlacement();
+        };
         _uiRefresh.Tick += (_, _) =>
         {
             if (!_ready || !_uiDirty) return;
@@ -111,6 +148,7 @@ public partial class MainWindow : Window
     async Task StartAsync()
     {
         await _engine.StartAsync();
+        ApplySavedWindowPlacement();
         LoadControls();
         ApplySpotColumns(_engine.Settings.SpotColumns);
         ApplyLogColumnVisibility();
@@ -455,7 +493,7 @@ public partial class MainWindow : Window
         bool noaa = _engine.Settings.NoaaEnabled;
         double? k = noaa ? _engine.Solar.KIndex : null;
         double? sfi = noaa ? _engine.Solar.SolarFlux : null;
-        bool waiting = noaa && _engine.Solar.UpdatedUtc is null;
+        bool waiting = noaa && _engine.Solar.LastCheckedUtc is null && !_engine.Solar.HasReading;
 
         if (!noaa)
         {
@@ -472,15 +510,19 @@ public partial class MainWindow : Window
             {
                 KText.Text = "K …";
                 SfiText.Text = "SFI …";
-                PaintCondition(KText, ConditionTone.Waiting, "K index waiting for NOAA");
-                PaintCondition(SfiText, ConditionTone.Waiting, "SFI waiting for NOAA");
+                PaintCondition(KText, ConditionTone.Waiting, SolarTip("K index", "waiting", null));
+                PaintCondition(SfiText, ConditionTone.Waiting, SolarTip("SFI", "waiting", null));
             }
             else
             {
                 KText.Text = k is null ? "K —" : $"K {k:0.0}";
                 SfiText.Text = sfi is null ? "SFI —" : $"SFI {sfi:0}";
-                PaintCondition(KText, SolarConditions.KTone(k), k is null ? "K index unavailable" : $"K index {SolarConditions.KWord(k)}");
-                PaintCondition(SfiText, SolarConditions.SfiTone(sfi), sfi is null ? "SFI unavailable" : $"SFI {SolarConditions.SfiWord(sfi)}");
+                PaintCondition(KText, SolarConditions.KTone(k),
+                    k is null ? SolarTip("K index", "unavailable", _engine.Solar.KObservedUtc)
+                              : SolarTip("K index", SolarConditions.KWord(k), _engine.Solar.KObservedUtc));
+                PaintCondition(SfiText, SolarConditions.SfiTone(sfi),
+                    sfi is null ? SolarTip("SFI", "unavailable", _engine.Solar.SfiObservedUtc)
+                                : SolarTip("SFI", SolarConditions.SfiWord(sfi), _engine.Solar.SfiObservedUtc));
             }
         }
 
@@ -513,6 +555,17 @@ public partial class MainWindow : Window
     {
         block.Text = $"{label} {LocalConditions.Word(outlook)}";
         PaintCondition(block, LocalConditions.Tone(outlook), tip);
+    }
+
+    string SolarTip(string name, string word, DateTime? observedUtc)
+    {
+        string observed = observedUtc is DateTime stamp
+            ? stamp.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") + " UTC"
+            : "unknown";
+        string checkedAt = _engine.Solar.LastCheckedUtc is DateTime check
+            ? check.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss") + " UTC"
+            : "not yet";
+        return $"{name} {word}. NOAA observation {observed}. Last checked {checkedAt}.";
     }
 
     static void PaintCondition(TextBlock block, ConditionTone tone, string tip)
@@ -697,7 +750,7 @@ public partial class MainWindow : Window
         if (_applyingColumns || !_ready) return;
         if (e.Property.Name is not ("Width" or "IsVisible" or "DisplayIndex"))
             return;
-        SaveSpotColumns();
+        QueueSaveSpotColumns();
     }
 
     void ApplySpotColumns(IEnumerable<SpotColumnSetting>? saved)
@@ -726,11 +779,187 @@ public partial class MainWindow : Window
         }
     }
 
+    void QueueSaveSpotColumns()
+    {
+        if (!_ready || _applyingColumns) return;
+        _columnSave.Stop();
+        _columnSave.Start();
+    }
+
+    void FlushSpotColumns()
+    {
+        _columnSave.Stop();
+        if (_ready) SaveSpotColumns();
+    }
+
     void SaveSpotColumns()
     {
+        CaptureWindowPlacementIntoSettings();
         _engine.Settings.SpotColumns = CaptureSpotColumns();
         _engine.SaveSettings();
     }
+
+    void ApplySavedWindowPlacement()
+    {
+        var settings = _ready ? _engine.Settings : new SettingsStore().Load();
+        var screens = CurrentScreens();
+        WindowPlacement? saved = null;
+        if (settings.WindowLeft is double left && settings.WindowTop is double top &&
+            settings.WindowWidth is double width && settings.WindowHeight is double height)
+        {
+            double scale = CurrentScale();
+            saved = new WindowPlacement
+            {
+                Left = left,
+                Top = top,
+                Width = width * scale,
+                Height = height * scale,
+                Maximized = settings.WindowMaximized
+            };
+        }
+
+        double fitScale = CurrentScale();
+        var fitted = WindowPlacementGuard.Fit(saved, screens, 1440 * fitScale, 920 * fitScale, MinWidth * fitScale, MinHeight * fitScale);
+        _applyingWindow = true;
+        try
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            WindowState = WindowState.Normal;
+            Width = fitted.Width / fitScale;
+            Height = fitted.Height / fitScale;
+            var point = new PixelPoint((int)Math.Round(fitted.Left), (int)Math.Round(fitted.Top));
+            Position = point;
+            _normalLeft = point.X;
+            _normalTop = point.Y;
+            _normalWidth = Width;
+            _normalHeight = Height;
+            _haveNormalBounds = true;
+            if (fitted.Maximized)
+                WindowState = WindowState.Maximized;
+            _seenWindowState = WindowState;
+        }
+        finally
+        {
+            _applyingWindow = false;
+        }
+    }
+
+    void NoteWindowChanged()
+    {
+        if (_applyingWindow) return;
+        bool leftMaximized = _seenWindowState == WindowState.Maximized && WindowState == WindowState.Normal;
+        _seenWindowState = WindowState;
+        if (leftMaximized && _haveNormalBounds)
+        {
+            _applyingWindow = true;
+            try
+            {
+                Position = new PixelPoint((int)Math.Round(_normalLeft), (int)Math.Round(_normalTop));
+                Width = _normalWidth;
+                Height = _normalHeight;
+            }
+            finally
+            {
+                _applyingWindow = false;
+            }
+        }
+        else
+        {
+            RememberNormalBounds();
+        }
+        if (!_ready) return;
+        CaptureWindowPlacementIntoSettings();
+        _windowSave.Stop();
+        _windowSave.Start();
+    }
+
+    void FlushWindowPlacement()
+    {
+        _windowSave.Stop();
+        if (_ready) SaveWindowPlacement();
+    }
+
+    void SaveWindowPlacement()
+    {
+        if (!_ready) return;
+        CaptureWindowPlacementIntoSettings();
+        _engine.SaveSettings();
+    }
+
+    void RememberNormalBounds()
+    {
+        if (WindowState != WindowState.Normal) return;
+        if (Width < MinWidth || Height < MinHeight) return;
+        if (FillsAScreen() || IsMaximizedFrame()) return;
+        _normalLeft = Position.X;
+        _normalTop = Position.Y;
+        _normalWidth = Width;
+        _normalHeight = Height;
+        _haveNormalBounds = true;
+    }
+
+    bool FillsAScreen()
+    {
+        double scale = CurrentScale();
+        double widthPx = Width * scale;
+        double heightPx = Height * scale;
+        foreach (var screen in CurrentScreens())
+        {
+            if (widthPx >= screen.Width * 0.9 && heightPx >= screen.Height * 0.9)
+                return true;
+        }
+        return false;
+    }
+
+    bool IsMaximizedFrame()
+    {
+        foreach (var screen in CurrentScreens())
+        {
+            bool overhang = Position.X < screen.X - 1 || Position.Y < screen.Y - 1;
+            bool nearEdge = Position.X > screen.X - 32 && Position.Y > screen.Y - 32;
+            if (overhang && nearEdge)
+                return true;
+        }
+        return false;
+    }
+
+    void CaptureWindowPlacementIntoSettings()
+    {
+        RememberNormalBounds();
+        if (!_haveNormalBounds) return;
+        _engine.Settings.WindowLeft = _normalLeft;
+        _engine.Settings.WindowTop = _normalTop;
+        _engine.Settings.WindowWidth = _normalWidth;
+        _engine.Settings.WindowHeight = _normalHeight;
+        _engine.Settings.WindowMaximized = WindowState == WindowState.Maximized;
+    }
+
+    List<ScreenRect> CurrentScreens()
+    {
+        var screens = new List<ScreenRect>();
+        var all = Screens?.All;
+        if (all is null || all.Count == 0)
+            return screens;
+
+        var primary = Screens?.Primary;
+        if (primary is not null)
+            screens.Add(ToRect(primary.WorkingArea));
+        foreach (var screen in all)
+        {
+            if (primary is not null && screen.Equals(primary)) continue;
+            screens.Add(ToRect(screen.WorkingArea));
+        }
+        return screens;
+    }
+
+    double CurrentScale()
+    {
+        var screen = Screens?.ScreenFromWindow(this) ?? Screens?.Primary;
+        double scale = screen?.Scaling ?? 1;
+        return scale <= 0 ? 1 : scale;
+    }
+
+    static ScreenRect ToRect(PixelRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
 
     void ApplyLogColumnVisibility()
     {
@@ -823,14 +1052,20 @@ public partial class MainWindow : Window
             ApplySpotColumns(null);
             _engine.Settings.LogColumnVisible = null;
             ApplyLogColumnVisibility();
-            SaveSpotColumns();
+            FlushSpotColumns();
         };
         menu.Items.Add(reset);
-        SpotGrid.ContextMenu = menu;
+        // Avalonia only opens a context menu on the control it is attached to.
         if (headerVisual is not null)
+        {
+            headerVisual.ContextMenu = menu;
             menu.Open(headerVisual);
+        }
         else
+        {
+            SpotGrid.ContextMenu = menu;
             menu.Open(SpotGrid);
+        }
         e.Handled = true;
     }
 
@@ -850,18 +1085,24 @@ public partial class MainWindow : Window
         return null;
     }
 
-    bool CanMoveColumn(DataGridColumn column, int delta)
+    bool CanMoveColumn(DataGridColumn column, int delta) => NeighborVisibleColumn(column, delta) is not null;
+
+    DataGridColumn? NeighborVisibleColumn(DataGridColumn column, int delta)
     {
-        int next = column.DisplayIndex + delta;
-        return next >= 0 && next < SpotGrid.Columns.Count;
+        var visible = SpotGrid.Columns.Where(c => c.IsVisible).OrderBy(c => c.DisplayIndex).ToList();
+        int index = visible.IndexOf(column);
+        int next = index + delta;
+        if (index < 0 || next < 0 || next >= visible.Count) return null;
+        return visible[next];
     }
 
     void MoveSpotColumn(string key, int delta)
     {
         var column = ColumnFor(key);
-        if (column is null || !CanMoveColumn(column, delta)) return;
-        column.DisplayIndex = column.DisplayIndex + delta;
-        SaveSpotColumns();
+        var neighbor = column is null ? null : NeighborVisibleColumn(column, delta);
+        if (column is null || neighbor is null) return;
+        column.DisplayIndex = neighbor.DisplayIndex;
+        QueueSaveSpotColumns();
     }
 
     void ToggleSpotColumn(string key, bool visible)
@@ -872,10 +1113,8 @@ public partial class MainWindow : Window
             return;
         column.IsVisible = visible;
         if (key == "Log" && _engine.Log.HasLog)
-        {
             _engine.Settings.LogColumnVisible = visible;
-            _engine.SaveSettings();
-        }
+        QueueSaveSpotColumns();
     }
 
     DataGridColumn? ColumnFor(string key)

@@ -53,21 +53,25 @@ public sealed class DxFeedSource : ISpotSource
 
     async Task RunServerAsync(DxFeedServer server, string call, CancellationToken ct)
     {
-        int delayMs = 3000;
+        int delayMs = 15_000;
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 await ListenAsync(server, call, ct).ConfigureAwait(false);
-                delayMs = 3000;
+                delayMs = 15_000;
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
                 SetServer(server.Name, "reconnecting: " + ex.Message);
                 Report(SourceState.Reconnecting, Summary());
-                try { await Task.Delay(delayMs, ct).ConfigureAwait(false); } catch { break; }
-                delayMs = Math.Min(delayMs * 2, 120_000);
+                int waitMs = delayMs;
+                var retry = System.Text.RegularExpressions.Regex.Match(ex.Message, @"retry in (\d+) seconds", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                if (retry.Success && int.TryParse(retry.Groups[1].Value, out int seconds))
+                    waitMs = Math.Max(waitMs, Math.Min(seconds, 600) * 1000);
+                try { await Task.Delay(waitMs, ct).ConfigureAwait(false); } catch { break; }
+                delayMs = Math.Min(delayMs * 2, 300_000);
             }
         }
     }
@@ -82,18 +86,76 @@ public sealed class DxFeedSource : ISpotSource
 
         bool sentLogin = false;
         bool loggedIn = false;
-        var deadline = DateTime.UtcNow.AddSeconds(20);
+        var startedUtc = DateTime.UtcNow;
+        var deadline = startedUtc.AddSeconds(20);
         DateTime lastLineUtc = DateTime.UtcNow;
         DateTime lastKeepAliveUtc = DateTime.UtcNow;
-        Task<string?>? pendingRead = null;
         SetServer(server.Name, "connecting");
         Report(SourceState.Connecting, Summary());
 
+        // Some feeds, including RBN, print the callsign prompt without a trailing newline.
+        var prompt = new System.Text.StringBuilder();
+        var one = new char[1];
+        Task<int>? pendingChar = null;
+        while (!loggedIn && !ct.IsCancellationRequested)
+        {
+            pendingChar ??= reader.ReadAsync(one, 0, 1);
+            var finishedPrompt = await Task.WhenAny(pendingChar, Task.Delay(500, ct)).ConfigureAwait(false);
+            if (finishedPrompt == pendingChar)
+            {
+                int n = await pendingChar.ConfigureAwait(false);
+                pendingChar = null;
+                if (n == 0) throw new IOException("DX feed closed");
+                prompt.Append(one[0]);
+                string soFar = prompt.ToString();
+                if (DxFeedLogin.IsRefused(soFar) || soFar.Contains("retry in", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(soFar.Trim());
+                bool lineDone = one[0] is '\n' or '\r';
+                if (!sentLogin && (DxFeedLogin.LooksLikePrompt(soFar) || (lineDone && DateTime.UtcNow > deadline)))
+                {
+                    await writer.WriteLineAsync(call).ConfigureAwait(false);
+                    sentLogin = true;
+                    prompt.Clear();
+                    SetServer(server.Name, "login sent");
+                    Report(SourceState.Connecting, Summary());
+                    continue;
+                }
+                if (sentLogin && lineDone)
+                {
+                    loggedIn = true;
+                    if (DxFeedLogin.SupportsRecentSpots(server.Host, server.Name))
+                        await writer.WriteLineAsync("sh/dx 50").ConfigureAwait(false);
+                    SetServer(server.Name, "live");
+                    Report(SourceState.Live, Summary());
+                }
+                else if (lineDone)
+                {
+                    prompt.Clear();
+                }
+            }
+            else if (!sentLogin && DateTime.UtcNow - startedUtc > TimeSpan.FromSeconds(4))
+            {
+                await writer.WriteLineAsync(call).ConfigureAwait(false);
+                sentLogin = true;
+                SetServer(server.Name, "login sent");
+                Report(SourceState.Connecting, Summary());
+            }
+            else if (sentLogin && DateTime.UtcNow - startedUtc > TimeSpan.FromSeconds(12))
+            {
+                loggedIn = true;
+                if (DxFeedLogin.SupportsRecentSpots(server.Host, server.Name))
+                    await writer.WriteLineAsync("sh/dx 50").ConfigureAwait(false);
+                SetServer(server.Name, "live");
+                Report(SourceState.Live, Summary());
+            }
+        }
+
+        var lineBuf = new System.Text.StringBuilder();
         while (!ct.IsCancellationRequested)
         {
-            pendingRead ??= reader.ReadLineAsync(ct).AsTask();
-            var finished = await Task.WhenAny(pendingRead, Task.Delay(TimeSpan.FromSeconds(45), ct)).ConfigureAwait(false);
-            if (finished != pendingRead)
+            pendingChar ??= reader.ReadAsync(one, 0, 1);
+            var finished = await Task.WhenAny(pendingChar, Task.Delay(TimeSpan.FromSeconds(45), ct)).ConfigureAwait(false);
+            if (finished != pendingChar)
             {
                 if (DateTime.UtcNow - lastLineUtc > TimeSpan.FromMinutes(4))
                     throw new IOException("DX feed idle");
@@ -108,38 +170,21 @@ public sealed class DxFeedSource : ISpotSource
                 continue;
             }
 
-            string? line = await pendingRead.ConfigureAwait(false);
-            pendingRead = null;
-            if (line is null) throw new IOException("DX feed closed");
+            int n = await pendingChar.ConfigureAwait(false);
+            pendingChar = null;
+            if (n == 0) throw new IOException("DX feed closed");
+            if (one[0] is not ('\n' or '\r'))
+            {
+                lineBuf.Append(one[0]);
+                continue;
+            }
+            if (lineBuf.Length == 0) continue;
+            string line = lineBuf.ToString();
+            lineBuf.Clear();
             lastLineUtc = DateTime.UtcNow;
 
-            if (DxFeedLogin.IsRefused(line))
+            if (DxFeedLogin.IsRefused(line) || line.Contains("retry in", StringComparison.OrdinalIgnoreCase))
                 throw new IOException(line.Trim());
-
-            if (!loggedIn)
-            {
-                if (!sentLogin && (DxFeedLogin.LooksLikePrompt(line) || DateTime.UtcNow > deadline))
-                {
-                    await writer.WriteLineAsync(call).ConfigureAwait(false);
-                    sentLogin = true;
-                    SetServer(server.Name, "login sent");
-                    Report(SourceState.Connecting, Summary());
-                    continue;
-                }
-
-                if (sentLogin)
-                {
-                    loggedIn = true;
-                    if (DxFeedLogin.SupportsRecentSpots(server.Host, server.Name))
-                        await writer.WriteLineAsync("sh/dx 50").ConfigureAwait(false);
-                    SetServer(server.Name, "live");
-                    Report(SourceState.Live, Summary());
-                }
-                else
-                {
-                    continue;
-                }
-            }
 
             var spot = DxClusterParser.TryParse(line, DateTime.UtcNow, server.Name);
             if (spot is null) continue;
@@ -156,8 +201,8 @@ public sealed class DxFeedSource : ISpotSource
             Interlocked.Increment(ref _spots);
             lock (_gate)
             {
-                _serverSpots.TryGetValue(server.Name, out int n);
-                _serverSpots[server.Name] = n + 1;
+                _serverSpots.TryGetValue(server.Name, out int count);
+                _serverSpots[server.Name] = count + 1;
             }
             SpotReceived?.Invoke(spot);
             if (_spots == 1 || _spots % 25 == 0)

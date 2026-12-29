@@ -180,6 +180,33 @@ public class CoreTests
         Assert.Contains(layout, c => c.Key == "Log" && c.Visible);
     }
 
+    [Fact]
+    public void Window_placement_falls_back_when_saved_position_is_off_screen()
+    {
+        var screens = new[] { new ScreenRect(0, 0, 1920, 1080) };
+        var saved = new WindowPlacement { Left = 4000, Top = 200, Width = 1200, Height = 800, Maximized = true };
+        var fitted = WindowPlacementGuard.Fit(saved, screens, 1440, 920, 980, 640);
+        Assert.True(WindowPlacementGuard.IsOnScreen(fitted, screens));
+        Assert.Equal(1200, fitted.Width);
+        Assert.Equal(800, fitted.Height);
+        Assert.True(fitted.Maximized);
+        Assert.InRange(fitted.Left, 0, 1920 - 80);
+        Assert.InRange(fitted.Top, 0, 1080 - 80);
+    }
+
+    [Fact]
+    public void Window_placement_keeps_an_on_screen_restore_size()
+    {
+        var screens = new[] { new ScreenRect(0, 0, 1920, 1080) };
+        var saved = new WindowPlacement { Left = 80, Top = 60, Width = 1100, Height = 740, Maximized = true };
+        var fitted = WindowPlacementGuard.Fit(saved, screens, 1440, 920, 980, 640);
+        Assert.Equal(80, fitted.Left);
+        Assert.Equal(60, fitted.Top);
+        Assert.Equal(1100, fitted.Width);
+        Assert.Equal(740, fitted.Height);
+        Assert.True(fitted.Maximized);
+    }
+
     static EnrichedSpot Make(string call, string band, string rxGrid, DateTime utc, int snr) => new()
     {
         Spot = new Spot

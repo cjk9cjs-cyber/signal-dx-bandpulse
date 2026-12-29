@@ -22,6 +22,8 @@ The first time BandPulse starts, it asks where you are operating.
 
 Click **Start**. You can change the grid, callsign, radius, and units later from the toolbar or from **Settings → Station**.
 
+BandPulse remembers the main window size, position, and whether it was maximized. If that monitor is gone, the window opens on a visible screen.
+
 ## Toolbar controls
 
 | Control | What it does |
@@ -94,7 +96,7 @@ You can rearrange the table:
 - Right-click a header to move the column left or right, show or hide columns, or reset the layout.
 - At least one column stays visible.
 
-The layout is saved and restored the next time you start BandPulse. Live refreshes do not put the columns back to the defaults.
+The layout is saved shortly after you change a column width, order, or visibility, and again when the window closes. A forced close still keeps the last saved layout. Live refreshes do not put the columns back to the defaults.
 
 The **Log** column stays hidden until you import an ADIF log. After import it appears, unless you hide it yourself from the header menu. Hover the Log header for that reminder.
 
@@ -183,7 +185,7 @@ K and SFI are colored separately. While a value is waiting or unavailable, it st
 - **K index:** below 3 is green (**quiet**), 3 to below 5 is gold (**unsettled**), and 5 and up is red (**storm**).
 - **SFI:** 120 and up is green (**good**), 90 to below 120 is gold (**fair**), and below 90 is red (**poor**).
 
-Hover K or SFI to see the condition word. BandPulse reads the newest NOAA planetary K reading and the newest 2800 MHz solar-flux reading. NOAA is fetched when the app starts and again every 10 minutes. If a fetch fails, BandPulse keeps the last good numbers and tries again at the next 10-minute refresh.
+Hover K or SFI to see the condition word, the NOAA observation time, and when BandPulse last checked. BandPulse reads the newest NOAA planetary K reading and the newest 2800 MHz solar-flux reading. NOAA is fetched when the app starts and again every 5 minutes. If a fetch fails, BandPulse keeps the last good numbers, shows unavailable only when it has never received a reading, and retries in 30 seconds.
 
 ## Local conditions estimate
 

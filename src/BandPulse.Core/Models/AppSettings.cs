@@ -43,4 +43,9 @@ public sealed class AppSettings
     public bool? LogColumnVisible { get; set; }
     public string QrzUsername { get; set; } = "";
     public bool QrzFillDxGrids { get; set; }
+    public double? WindowLeft { get; set; }
+    public double? WindowTop { get; set; }
+    public double? WindowWidth { get; set; }
+    public double? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
 }

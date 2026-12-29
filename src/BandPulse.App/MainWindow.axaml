@@ -5,6 +5,7 @@
         Icon="/Assets/BandPulse.ico"
         Width="1440" Height="920"
         MinWidth="980" MinHeight="640"
+        WindowStartupLocation="Manual"
         Background="{DynamicResource BgBrush}"
         FontFamily="{StaticResource UiFont}"
         FontSize="13"
@@ -42,8 +43,8 @@
           <TextBlock x:Name="UtcClock" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CqBrush}" HorizontalAlignment="Right"/>
           <TextBlock Text="UTC" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0" Spacing="10">
-            <TextBlock x:Name="KText" Foreground="{DynamicResource MutedBrush}"/>
-            <TextBlock x:Name="SfiText" Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock x:Name="KText"/>
+            <TextBlock x:Name="SfiText"/>
           </StackPanel>
           <TextBlock x:Name="SunStateText" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right" Margin="0,2,0,0" FontSize="12"/>
         </StackPanel>

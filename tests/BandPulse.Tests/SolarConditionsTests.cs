@@ -103,8 +103,32 @@ public class SolarConditionsTests
     };
 
     [Fact]
-    public void Noaa_refresh_interval_is_ten_minutes()
+    public void Noaa_refresh_interval_is_five_minutes()
     {
-        Assert.Equal(TimeSpan.FromMinutes(10), NoaaSolarSource.RefreshInterval);
+        Assert.Equal(TimeSpan.FromMinutes(5), NoaaSolarSource.RefreshInterval);
+        Assert.Equal(TimeSpan.FromSeconds(30), NoaaSolarSource.RetryInterval);
+    }
+
+    [Fact]
+    public void Parsers_keep_the_newest_observation_time()
+    {
+        const string kJson = """
+            [
+              {"time_tag":"2026-12-29T21:00:00","estimated_kp":1.0,"kp_index":1},
+              {"time_tag":"2026-12-29T22:10:00","estimated_kp":3.67,"kp_index":4}
+            ]
+            """;
+        const string sfiJson = """
+            [
+              {"time_tag":"2026-12-29T20:00:00","frequency":2800,"flux":111},
+              {"time_tag":"2026-12-29T17:00:00","frequency":2800,"flux":109}
+            ]
+            """;
+        var k = NoaaSolarParser.ParseKIndexReading(kJson);
+        var sfi = NoaaSolarParser.ParseSolarFluxReading(sfiJson);
+        Assert.Equal(3.67, k!.Value.Value);
+        Assert.Equal(new DateTime(2026, 12, 29, 22, 10, 0, DateTimeKind.Utc), k.Value.ObservedUtc);
+        Assert.Equal(111, sfi!.Value.Value);
+        Assert.Equal(new DateTime(2026, 12, 29, 20, 0, 0, DateTimeKind.Utc), sfi.Value.ObservedUtc);
     }
 }
