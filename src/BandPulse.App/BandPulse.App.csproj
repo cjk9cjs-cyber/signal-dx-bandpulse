@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>BandPulse</RootNamespace>
+    <AssemblyName>BandPulse</AssemblyName>
+    <ApplicationTitle>Signal DX BandPulse</ApplicationTitle>
+    <ApplicationIcon>Assets\BandPulse.ico</ApplicationIcon>
+    <Version>0.5.0</Version>
+    <InformationalVersion>0.5.0</InformationalVersion>
+    <Copyright>Copyright © 2026 CJ Schmit / SchmitForge Digital — K9CJS</Copyright>
+    <Authors>CJ Schmit / SchmitForge Digital — K9CJS</Authors>
+    <Company>SchmitForge Digital</Company>
+    <Product>Signal DX BandPulse</Product>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BandPulse.Core\BandPulse.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.2" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.2" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.2" />
+    <PackageReference Include="Svg.Skia" Version="2.0.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\BandPulse.png" />
+    <AvaloniaResource Include="Assets\BandPulse.ico" />
+    <AvaloniaResource Include="Assets\BandPulse.svg" />
+    <Content Include="Assets\wanted-alert.wav">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Assets\Flags\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\docs\HOWTO.md" Link="Docs\HOWTO.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\README.md" Link="Docs\README.md">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

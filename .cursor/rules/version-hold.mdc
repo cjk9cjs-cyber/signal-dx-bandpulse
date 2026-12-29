@@ -1,0 +1,10 @@
+---
+description: Keep BandPulse at v0.5 until the owner approves a version change
+alwaysApply: true
+---
+
+# Version stays at v0.5
+
+BandPulse starts at **v0.5**. The project file stores this as `0.5.0`; the UI displays `v0.5`.
+
+Do not bump the version on later changes. Leave `Version`, `InformationalVersion`, `AppInfo.Version`, and the installer version at 0.5.0 until the owner explicitly approves a new version.

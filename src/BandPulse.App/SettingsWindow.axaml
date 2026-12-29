@@ -1,0 +1,102 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BandPulse.SettingsWindow"
+        Title="Signal DX BandPulse — Settings"
+        Icon="/Assets/BandPulse.ico"
+        Width="760" Height="620"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Cascadia Mono, Consolas, Courier New"
+        Foreground="{DynamicResource TextBrush}">
+  <DockPanel Margin="12">
+    <Button DockPanel.Dock="Bottom" Content="Save" Click="Save_OnClick" HorizontalAlignment="Right" Margin="0,10,0,0"/>
+    <TabControl>
+      <TabItem Header="Station">
+        <StackPanel Margin="12" Spacing="8">
+          <TextBlock Text="Home grid"/>
+          <TextBox x:Name="GridBox"/>
+          <TextBlock Text="Callsign"/>
+          <TextBox x:Name="CallBox"/>
+          <TextBlock Text="Radius miles"/>
+          <ComboBox x:Name="RadiusBox"/>
+          <CheckBox x:Name="BandAlertBox" Content="Alert when a chosen band crosses a station threshold"/>
+          <TextBox x:Name="BandAlertBandBox" Watermark="20m"/>
+          <TextBox x:Name="BandAlertCountBox" Watermark="25"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="Display">
+        <StackPanel Margin="12" Spacing="8">
+          <TextBlock Text="Theme"/>
+          <ComboBox x:Name="ThemeBox"/>
+          <CheckBox x:Name="WantedAlertBox" Content="Play wanted alert"/>
+          <CheckBox x:Name="CountryAlertBox" Content="Alert on a new country (after a log is imported)"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="Sources">
+        <StackPanel Margin="12" Spacing="8">
+          <CheckBox x:Name="PskBox" Content="PSK Reporter (primary)"/>
+          <CheckBox x:Name="NoaaBox" Content="NOAA SWPC solar context"/>
+          <CheckBox x:Name="DxBox" Content="DX Feeds (optional telnet cluster / RBN)"/>
+          <TextBlock Text="DX Feed scope"/>
+          <ComboBox x:Name="DxScopeBox"/>
+          <TextBlock x:Name="DxStatus" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+          <ItemsControl x:Name="ServerList"/>
+          <TextBlock Text="Add a server: name, host, port"/>
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBox x:Name="NewNameBox" Width="140" Watermark="Name"/>
+            <TextBox x:Name="NewHostBox" Width="180" Watermark="host"/>
+            <TextBox x:Name="NewPortBox" Width="70" Watermark="port"/>
+            <Button Content="Add" Click="AddServer_OnClick"/>
+          </StackPanel>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="Wanted">
+        <StackPanel Margin="12" Spacing="8">
+          <ComboBox x:Name="WantedKindBox"/>
+          <TextBox x:Name="WantedValueBox"/>
+          <Button Content="Add" Click="AddWanted_OnClick" HorizontalAlignment="Left"/>
+          <ListBox x:Name="WantedList" Height="220"/>
+          <Button Content="Remove selected" Click="RemoveWanted_OnClick" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="Continents">
+        <StackPanel Margin="12" Spacing="6">
+          <TextBlock Text="Checked continents are hidden from PSK ranking." Foreground="{DynamicResource MutedBrush}"/>
+          <CheckBox x:Name="NaBox" Content="North America (NA)"/>
+          <CheckBox x:Name="SaBox" Content="South America (SA)"/>
+          <CheckBox x:Name="EuBox" Content="Europe (EU)"/>
+          <CheckBox x:Name="AfBox" Content="Africa (AF)"/>
+          <CheckBox x:Name="AsBox" Content="Asia (AS)"/>
+          <CheckBox x:Name="OcBox" Content="Oceania (OC)"/>
+          <CheckBox x:Name="AnBox" Content="Antarctica (AN)"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="Log">
+        <StackPanel Margin="12" Spacing="8">
+          <TextBlock Text="Import an ADIF log to mark needed countries. Nothing here appears until a log is imported." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock x:Name="LogStatus"/>
+          <Button Content="Import ADIF…" Click="Import_OnClick" HorizontalAlignment="Left"/>
+          <Button Content="Clear imported log" Click="ClearLog_OnClick" HorizontalAlignment="Left"/>
+        </StackPanel>
+      </TabItem>
+      <TabItem Header="About">
+        <ScrollViewer>
+          <StackPanel Margin="12" Spacing="8">
+            <Image Source="/Assets/BandPulse.png" Width="72" Height="72" HorizontalAlignment="Left"/>
+            <TextBlock x:Name="AboutText" TextWrapping="Wrap"/>
+            <TextBlock Text="Updates" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,10,0,0"/>
+            <CheckBox x:Name="UpdateStartupBox" Content="Check for updates automatically on startup"/>
+            <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap" Foreground="{DynamicResource GoodBrush}"/>
+            <ProgressBar x:Name="UpdateProgress" Height="8" Minimum="0" Maximum="100" IsVisible="False"/>
+            <WrapPanel>
+              <Button Content="Check for updates" Click="CheckUpdates_OnClick" Margin="0,0,8,8"/>
+              <Button x:Name="InstallUpdateButton" Content="Download &amp; install update" Click="InstallUpdate_OnClick" IsVisible="False" Margin="0,0,8,8"/>
+              <Button x:Name="ReleaseNotesButton" Content="Release notes" Click="ReleaseNotes_OnClick" IsVisible="False" Margin="0,0,0,8"/>
+            </WrapPanel>
+            <TextBlock x:Name="UpdateNotesText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

@@ -1,0 +1,99 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="BandPulse.MainWindow"
+        Title="Signal DX BandPulse"
+        Icon="/Assets/BandPulse.ico"
+        Width="1440" Height="920"
+        MinWidth="980" MinHeight="640"
+        Background="{DynamicResource BgBrush}"
+        FontFamily="Cascadia Mono, Consolas, Courier New"
+        FontSize="13"
+        Foreground="{DynamicResource TextBrush}">
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="10,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Image Source="/Assets/BandPulse.png" Width="40" Height="40" Margin="0,0,10,0"/>
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="SIGNAL DX" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+            <TextBlock Text="BandPulse" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </StackPanel>
+        <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0">
+          <TextBlock Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <TextBox x:Name="GridBox" Width="80" Margin="0,0,10,0"/>
+          <TextBlock Text="Radius" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="RadiusBox" Width="90" Margin="0,0,10,0"/>
+          <TextBlock Text="Window" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="WindowBox" Width="90" Margin="0,0,10,0"/>
+          <TextBlock Text="Mode" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="ModeBox" Width="90" Margin="0,0,10,0"/>
+          <TextBlock Text="View" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <ComboBox x:Name="PerspectiveBox" Width="150" Margin="0,0,10,0"/>
+          <CheckBox x:Name="NeededOnlyBox" Content="Needed only" IsVisible="False" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <Button Content="Apply" Click="Apply_OnClick" Margin="0,0,6,0"/>
+          <Button x:Name="UpdateBadge" Content="Update" Click="UpdateBadge_OnClick" IsVisible="False" Margin="0,0,6,0" Background="{DynamicResource WarnBrush}" Foreground="White" FontWeight="SemiBold" ToolTip.Tip="A newer version of BandPulse is available — click to download and install"/>
+          <Button Content="Settings" Click="Settings_OnClick" Margin="0,0,6,0"/>
+          <Button Content="How-to" Click="Howto_OnClick"/>
+        </WrapPanel>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <TextBlock x:Name="UtcClock" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CqBrush}" HorizontalAlignment="Right"/>
+          <TextBlock Text="UTC" FontSize="11" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Right"/>
+          <TextBlock x:Name="SolarText" Foreground="{DynamicResource GoodBrush}" HorizontalAlignment="Right" Margin="0,4,0,0"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,6">
+      <Grid ColumnDefinitions="2*,*">
+        <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" x:Name="SourceText" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+      </Grid>
+    </Border>
+
+    <Grid Margin="8" RowDefinitions="2*,4,*">
+      <Border Background="{DynamicResource PanelBrush}" Padding="8">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="BANDS MOST ACTIVE IN YOUR AREA" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+          <ScrollViewer x:Name="BandScroll">
+            <StackPanel x:Name="BandList" Spacing="6"/>
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Row="1" Height="4" Background="{DynamicResource BorderBrush}"/>
+      <Grid Grid.Row="2" ColumnDefinitions="2*,8,*">
+        <Border Background="{DynamicResource PanelBrush}" Padding="8">
+          <DockPanel>
+            <TextBlock x:Name="DetailTitle" DockPanel.Dock="Top" Text="Select a band" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+            <DataGrid x:Name="SpotGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="UTC" Binding="{Binding UtcText}" Width="70"/>
+                <DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="90"/>
+                <DataGridTextColumn Header="Grid" Binding="{Binding Grid}" Width="70"/>
+                <DataGridTemplateColumn Header="Flag" Width="50">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Image Source="{Binding Flag}" Width="22" Height="15"/>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="dB" Binding="{Binding Snr}" Width="44"/>
+                <DataGridTextColumn Header="mi" Binding="{Binding Miles}" Width="50"/>
+                <DataGridTextColumn Header="Brg" Binding="{Binding Bearing}" Width="50"/>
+                <DataGridTextColumn Header="Mode" Binding="{Binding Mode}" Width="55"/>
+                <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="120"/>
+                <DataGridTextColumn Header="Log" Binding="{Binding LogMark}" Width="100"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </DockPanel>
+        </Border>
+        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" Padding="8">
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="WHERE SIGNALS COME FROM" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+            <TextBlock x:Name="BreakdownText" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+          </DockPanel>
+        </Border>
+      </Grid>
+    </Grid>
+  </DockPanel>
+</Window>

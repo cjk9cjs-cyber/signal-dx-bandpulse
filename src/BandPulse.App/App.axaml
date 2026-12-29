@@ -1,0 +1,25 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="BandPulse.App"
+             RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <SolidColorBrush x:Key="BgBrush" Color="#0B1220"/>
+    <SolidColorBrush x:Key="PanelBrush" Color="#121A2B"/>
+    <SolidColorBrush x:Key="PanelAltBrush" Color="#182338"/>
+    <SolidColorBrush x:Key="FieldBrush" Color="#0E1626"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#1E2C44"/>
+    <SolidColorBrush x:Key="TextBrush" Color="#E7EEF8"/>
+    <SolidColorBrush x:Key="MutedBrush" Color="#8FA3BF"/>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3FC0E0"/>
+    <SolidColorBrush x:Key="CqBrush" Color="#F0C14A"/>
+    <SolidColorBrush x:Key="GoodBrush" Color="#4FCF8A"/>
+    <SolidColorBrush x:Key="WarnBrush" Color="#E06C3F"/>
+    <SolidColorBrush x:Key="WantedBrush" Color="#FF4545"/>
+    <SolidColorBrush x:Key="WantedRowBrush" Color="#4A1212"/>
+    <SolidColorBrush x:Key="UpdateButtonBrush" Color="#C45C26"/>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+  </Application.Styles>
+</Application>

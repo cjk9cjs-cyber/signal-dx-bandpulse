@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0F1B33"/>
+      <stop offset="1" stop-color="#0A1120"/>
+    </linearGradient>
+    <linearGradient id="fg" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="420">
+      <stop offset="0" stop-color="#2FE0FA"/>
+      <stop offset="1" stop-color="#2BB4DA"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="88" fill="url(#bg)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M382.8 213.8A128 128 0 0 0 334.8 95.1M177.2 95.1A128 128 0 0 0 129.2 213.8" stroke="#2A8CA8" stroke-width="22"/>
+    <path d="M333.6 215.4A80 80 0 0 0 307.4 134.7M204.6 134.7A80 80 0 0 0 178.4 215.4" stroke="url(#fg)" stroke-width="22"/>
+    <g stroke="url(#fg)" stroke-width="36">
+      <path d="M136 404V368"/>
+      <path d="M196 404V318"/>
+      <path d="M256 404V196"/>
+      <path d="M316 404V342"/>
+      <path d="M376 404V300"/>
+    </g>
+  </g>
+  <circle cx="256" cy="196" r="36" fill="url(#fg)"/>
+</svg>

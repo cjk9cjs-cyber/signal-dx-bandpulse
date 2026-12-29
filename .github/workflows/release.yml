@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Version from tag
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v","V")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Tag must be vMAJOR.MINOR.PATCH" }
+          echo "VERSION=$version" >> $env:GITHUB_ENV
+      - name: Publish Windows
+        run: dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = "$env:LocalAppData\Programs\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DMyAppVersion=$env:VERSION" installer\BandPulse.iss
+          $setup = "artifacts\installer\BandPulse-$env:VERSION-Setup.exe"
+          if (-not (Test-Path $setup)) { throw "Expected installer $setup" }
+      - name: Upload Windows assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: artifacts/installer/BandPulse-${{ env.VERSION }}-Setup.exe
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Version from tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish Linux
+        run: |
+          dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r linux-x64 --self-contained true -o artifacts/publish/linux-x64
+          mkdir -p artifacts/release
+          tar -C artifacts/publish/linux-x64 -czf "artifacts/release/BandPulse-${VERSION}-linux-x64.tar.gz" .
+      - name: Upload Linux assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: artifacts/release/BandPulse-${{ env.VERSION }}-linux-x64.tar.gz
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-release
+          path: dist
+      - name: Write SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum BandPulse-*-Setup.exe BandPulse-*-linux-x64.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          test -f "BandPulse-${GITHUB_REF_NAME#v}-Setup.exe"
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/BandPulse-*-Setup.exe
+            dist/BandPulse-*-linux-x64.tar.gz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

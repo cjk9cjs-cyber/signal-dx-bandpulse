@@ -1,0 +1,216 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using BandPulse.Geo;
+using BandPulse.Models;
+using BandPulse.Services;
+
+namespace BandPulse;
+
+public partial class SettingsWindow : Window
+{
+    readonly BandPulseEngine _engine;
+    readonly MainWindow? _owner;
+    readonly List<DxFeedServer> _servers;
+
+    public SettingsWindow() : this(new BandPulseEngine(), null) { }
+
+    public SettingsWindow(BandPulseEngine engine, MainWindow? owner = null)
+    {
+        _engine = engine;
+        _owner = owner;
+        _servers = engine.Settings.DxFeedServers.Select(s => new DxFeedServer
+        {
+            Name = s.Name, Host = s.Host, Port = s.Port, Enabled = s.Enabled
+        }).ToList();
+        InitializeComponent();
+        Load();
+    }
+
+    void Load()
+    {
+        var s = _engine.Settings;
+        GridBox.Text = s.MyGrid;
+        CallBox.Text = s.MyCall;
+        RadiusBox.ItemsSource = new[] { "100", "250", "500", "1000" };
+        RadiusBox.SelectedItem = s.RadiusMiles.ToString();
+        BandAlertBox.IsChecked = s.BandOpenAlertEnabled;
+        BandAlertBandBox.Text = s.BandOpenAlertBand;
+        BandAlertCountBox.Text = s.BandOpenAlertStations.ToString();
+        ThemeBox.ItemsSource = new[] { "Dark", "Light" };
+        ThemeBox.SelectedItem = s.UiTheme;
+        WantedAlertBox.IsChecked = s.WantedAlertEnabled;
+        CountryAlertBox.IsChecked = s.NewCountryAlertEnabled;
+        CountryAlertBox.IsVisible = _engine.Log.HasLog;
+        PskBox.IsChecked = s.PskReporterEnabled;
+        NoaaBox.IsChecked = s.NoaaEnabled;
+        DxBox.IsChecked = s.DxFeedsEnabled;
+        DxScopeBox.ItemsSource = new[] { "Nearby spotter", "Same country", "Same continent" };
+        DxScopeBox.SelectedIndex = (int)s.DxFeedScope;
+        DxStatus.Text = string.Join("\n", _engine.Statuses.Where(x => x.Id is "psk" or "noaa" or "dx").Select(x => $"{x.Name}: {x.State} — {x.Detail}"));
+        RenderServers();
+        WantedKindBox.ItemsSource = new[] { "Call", "State", "Country" };
+        WantedKindBox.SelectedIndex = 0;
+        RefreshWanted();
+        NaBox.IsChecked = s.BlockedContinents.Contains("NA");
+        SaBox.IsChecked = s.BlockedContinents.Contains("SA");
+        EuBox.IsChecked = s.BlockedContinents.Contains("EU");
+        AfBox.IsChecked = s.BlockedContinents.Contains("AF");
+        AsBox.IsChecked = s.BlockedContinents.Contains("AS");
+        OcBox.IsChecked = s.BlockedContinents.Contains("OC");
+        AnBox.IsChecked = s.BlockedContinents.Contains("AN");
+        LogStatus.Text = _engine.Log.HasLog
+            ? $"{_engine.Log.Count} records · last import {_engine.Log.LastImportUtc:yyyy-MM-dd HH:mm} UTC"
+            : "No log imported.";
+        AboutText.Text = $"{AppInfo.ProductName}\n{AppInfo.Creator}\nVersion {AppInfo.DisplayVersion}\n{AppInfo.VersionDate}\n\n{AppInfo.Credit}";
+        UpdateStartupBox.IsChecked = s.CheckForUpdatesOnStartup;
+        RefreshUpdateUi();
+    }
+
+    void RefreshUpdateUi()
+    {
+        var release = _owner?.AvailableUpdate;
+        bool available = release is not null;
+        InstallUpdateButton.IsVisible = available;
+        ReleaseNotesButton.IsVisible = available;
+        if (available && release is not null)
+        {
+            string ver = UpdateCheckService.FormatVersion(release.Version);
+            UpdateStatusText.Text = $"Update {ver} available (current {AppInfo.Version}).";
+            UpdateNotesText.Text = string.IsNullOrWhiteSpace(release.ReleaseNotes)
+                ? $"BandPulse {ver} is ready to install."
+                : release.ReleaseNotes.Trim();
+        }
+    }
+
+    void RenderServers()
+    {
+        var panel = new StackPanel { Spacing = 4 };
+        foreach (var server in _servers)
+        {
+            var box = new CheckBox { Content = server.Display, IsChecked = server.Enabled, Tag = server };
+            box.IsCheckedChanged += (_, _) => server.Enabled = box.IsChecked == true;
+            panel.Children.Add(box);
+        }
+        ServerList.ItemsSource = new[] { panel };
+    }
+
+    void AddServer_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(NewPortBox.Text, out int port)) return;
+        string host = (NewHostBox.Text ?? "").Trim();
+        if (host.Length == 0) return;
+        _servers.Add(new DxFeedServer
+        {
+            Name = string.IsNullOrWhiteSpace(NewNameBox.Text) ? host : NewNameBox.Text.Trim(),
+            Host = host,
+            Port = port,
+            Enabled = false
+        });
+        RenderServers();
+    }
+
+    void AddWanted_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var kind = WantedKindBox.SelectedIndex switch
+        {
+            1 => WantedKind.State,
+            2 => WantedKind.Country,
+            _ => WantedKind.Call
+        };
+        var entry = WantedEntry.TryCreate(kind, WantedValueBox.Text);
+        if (entry is null) return;
+        _engine.Wanted.Add(entry);
+        RefreshWanted();
+    }
+
+    void RemoveWanted_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (WantedList.SelectedItem is WantedEntry entry)
+            _engine.Wanted.Remove(entry);
+        RefreshWanted();
+    }
+
+    void RefreshWanted() => WantedList.ItemsSource = _engine.Wanted.Snapshot();
+
+    async void Import_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            AllowMultiple = true,
+            FileTypeFilter = [new FilePickerFileType("ADIF") { Patterns = ["*.adi", "*.adif"] }]
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
+        if (paths.Count == 0) return;
+        _engine.Log.ImportFiles(paths);
+        _engine.ReloadLog();
+        Load();
+    }
+
+    void ClearLog_OnClick(object? sender, RoutedEventArgs e)
+    {
+        _engine.Log.Clear();
+        _engine.ReloadLog();
+        Load();
+    }
+
+    async void Save_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var s = _engine.Settings;
+        string grid = (GridBox.Text ?? "").Trim().ToUpperInvariant();
+        if (Maidenhead.IsValid(grid)) s.MyGrid = grid;
+        s.MyCall = (CallBox.Text ?? "").Trim().ToUpperInvariant();
+        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius)) s.RadiusMiles = radius;
+        s.BandOpenAlertEnabled = BandAlertBox.IsChecked == true;
+        s.BandOpenAlertBand = (BandAlertBandBox.Text ?? "20m").Trim();
+        if (int.TryParse(BandAlertCountBox.Text, out int count)) s.BandOpenAlertStations = count;
+        s.UiTheme = ThemeBox.SelectedItem?.ToString() ?? "Dark";
+        s.WantedAlertEnabled = WantedAlertBox.IsChecked == true;
+        s.NewCountryAlertEnabled = CountryAlertBox.IsChecked == true;
+        s.PskReporterEnabled = PskBox.IsChecked == true;
+        s.NoaaEnabled = NoaaBox.IsChecked == true;
+        s.DxFeedsEnabled = DxBox.IsChecked == true;
+        s.DxFeedScope = (DxFeedScope)Math.Max(0, DxScopeBox.SelectedIndex);
+        s.DxFeedServers = _servers;
+        s.BlockedContinents = new List<string>();
+        if (NaBox.IsChecked == true) s.BlockedContinents.Add("NA");
+        if (SaBox.IsChecked == true) s.BlockedContinents.Add("SA");
+        if (EuBox.IsChecked == true) s.BlockedContinents.Add("EU");
+        if (AfBox.IsChecked == true) s.BlockedContinents.Add("AF");
+        if (AsBox.IsChecked == true) s.BlockedContinents.Add("AS");
+        if (OcBox.IsChecked == true) s.BlockedContinents.Add("OC");
+        if (AnBox.IsChecked == true) s.BlockedContinents.Add("AN");
+        s.CheckForUpdatesOnStartup = UpdateStartupBox.IsChecked == true;
+        await _engine.ApplySettingsAsync(s);
+        Close();
+    }
+
+    async void CheckUpdates_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_owner is null) return;
+        UpdateStatusText.Text = "Checking GitHub Releases…";
+        await _owner.CheckForUpdatesAsync(userInitiated: true);
+        RefreshUpdateUi();
+        if (_owner.AvailableUpdate is null)
+            UpdateStatusText.Text = "No newer published release was found, or the repository is not available yet.";
+    }
+
+    async void InstallUpdate_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_owner is null) return;
+        UpdateProgress.IsVisible = true;
+        await _owner.InstallUpdateAsync();
+        UpdateProgress.IsVisible = false;
+        RefreshUpdateUi();
+    }
+
+    void ReleaseNotes_OnClick(object? sender, RoutedEventArgs e)
+    {
+        string url = _owner?.AvailableUpdate?.HtmlUrl ?? AppInfo.ReleasesUrl;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { /* ignore */ }
+    }
+}
