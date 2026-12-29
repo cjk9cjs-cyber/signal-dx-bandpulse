@@ -195,7 +195,7 @@ This is a local operating estimate, not a forecast and not a guarantee of an ope
 
 ## Updates
 
-**Settings → About** shows the version and the version date. **Check for updates automatically on startup** is on by default.
+**Settings → About** shows the logo, version, version date, copyright, website, GitHub link, how-to guide, and data-source credits. **Check for updates automatically on startup** is on by default. **Check for updates** looks at GitHub Releases, and **Download & install update** appears when a newer release is found.
 
 On Windows, if a newer release is found, the toolbar shows **Update**. BandPulse downloads the Setup installer, checks the SHA-256 digest, and then starts the installer. On Linux, the release page opens instead. If no public release is available yet, the check fails quietly and BandPulse keeps running.
 

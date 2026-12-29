@@ -3,7 +3,8 @@
         x:Class="BandPulse.SettingsWindow"
         Title="Signal DX BandPulse — Settings"
         Icon="/Assets/BandPulse.ico"
-        Width="760" Height="680"
+        Width="980" Height="700"
+        MinWidth="920" MinHeight="520"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}"
         FontFamily="{StaticResource UiFont}"
@@ -94,22 +95,90 @@
         </StackPanel>
       </TabItem>
       <TabItem Header="About">
-        <ScrollViewer>
-          <StackPanel Margin="12" Spacing="8">
-            <Image Source="/Assets/BandPulse.png" Width="72" Height="72" HorizontalAlignment="Left"/>
-            <TextBlock Text="Signal DX BandPulse" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
-            <TextBlock x:Name="AboutText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-            <TextBlock Text="Updates" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,10,0,0"/>
-            <CheckBox x:Name="UpdateStartupBox" Content="Check for updates automatically on startup"/>
-            <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap" Foreground="{DynamicResource GoodBrush}"/>
-            <ProgressBar x:Name="UpdateProgress" Height="8" Minimum="0" Maximum="100" IsVisible="False"/>
-            <WrapPanel>
-              <Button Content="Check for updates" Click="CheckUpdates_OnClick" Margin="0,0,8,8"/>
-              <Button x:Name="InstallUpdateButton" Content="Download &amp; install update" Click="InstallUpdate_OnClick" IsVisible="False" Margin="0,0,8,8"/>
-              <Button x:Name="ReleaseNotesButton" Content="Release notes" Click="ReleaseNotes_OnClick" IsVisible="False" Margin="0,0,0,8"/>
-            </WrapPanel>
-            <TextBlock x:Name="UpdateNotesText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
-          </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12">
+          <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1" Padding="20">
+            <StackPanel>
+              <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                <Image Source="/Assets/BandPulse.png" Width="56" Height="56" Margin="0,0,14,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="Signal DX BandPulse" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+                  <TextBlock x:Name="AboutTagline" FontSize="12" Foreground="{DynamicResource MutedBrush}"
+                             TextWrapping="Wrap" Margin="0,4,0,0" MaxWidth="520"/>
+                </StackPanel>
+              </StackPanel>
+
+              <Grid Margin="0,0,0,4">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="120"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="Creator" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="AboutCreator" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="Call sign" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="AboutCall" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                <TextBlock Grid.Row="2" Grid.Column="0" Text="Website" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <HyperlinkButton Grid.Row="2" Grid.Column="1" x:Name="AboutWebsite" Click="Website_OnClick"
+                                 Foreground="{DynamicResource AccentBrush}" Padding="0" Margin="0,0,0,10"
+                                 HorizontalAlignment="Left"/>
+
+                <TextBlock Grid.Row="3" Grid.Column="0" Text="GitHub" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <HyperlinkButton Grid.Row="3" Grid.Column="1" Content="cjk9cjs-cyber/signal-dx-bandpulse"
+                                 Click="GitHub_OnClick" Foreground="{DynamicResource AccentBrush}" Padding="0"
+                                 Margin="0,0,0,10" HorizontalAlignment="Left"/>
+
+                <TextBlock Grid.Row="4" Grid.Column="0" Text="Version" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <TextBlock Grid.Row="4" Grid.Column="1" x:Name="AboutVersion" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                <TextBlock Grid.Row="5" Grid.Column="0" Text="Version date" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,10"/>
+                <TextBlock Grid.Row="5" Grid.Column="1" x:Name="AboutVersionDate" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="Copyright" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock Grid.Row="6" Grid.Column="1" x:Name="AboutCopyright" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              </Grid>
+
+              <TextBlock Margin="0,18,0,8" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="Updates"/>
+              <CheckBox x:Name="UpdateStartupBox" Content="Check for updates automatically on startup" Margin="0,0,0,8"/>
+              <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap" Foreground="{DynamicResource GoodBrush}" Margin="0,0,0,8"/>
+              <ProgressBar x:Name="UpdateProgress" Height="8" Minimum="0" Maximum="100" IsVisible="False" Margin="0,0,0,8"/>
+              <WrapPanel Margin="0,0,0,4">
+                <Button Content="Check for updates" Click="CheckUpdates_OnClick" Margin="0,0,8,8"
+                        ToolTip.Tip="Check GitHub Releases for a newer version of BandPulse"/>
+                <Button x:Name="InstallUpdateButton" Content="Download &amp; install update" Click="InstallUpdate_OnClick"
+                        IsVisible="False" Margin="0,0,8,8"
+                        ToolTip.Tip="Download the verified Setup installer, close BandPulse, and launch the upgrade"/>
+                <Button x:Name="ReleaseNotesButton" Content="Release notes" Click="ReleaseNotes_OnClick"
+                        IsVisible="False" Margin="0,0,0,8" ToolTip.Tip="Open this release on GitHub"/>
+              </WrapPanel>
+              <TextBlock x:Name="UpdateNotesText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+
+              <TextBlock Margin="0,18,0,8" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="Documentation"/>
+              <WrapPanel Margin="0,0,0,4">
+                <Button Content="Open how-to guide" Click="Howto_OnClick" Margin="0,0,8,8"
+                        ToolTip.Tip="Opens the bundled operator how-to"/>
+                <Button Content="Open README" Click="Readme_OnClick" Margin="0,0,8,8"
+                        ToolTip.Tip="Opens the project README"/>
+                <Button Content="GitHub" Click="GitHub_OnClick" Margin="0,0,0,8"
+                        ToolTip.Tip="Open the BandPulse GitHub repository"/>
+              </WrapPanel>
+              <TextBlock x:Name="HowtoStatus" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+              <TextBlock Margin="0,10,0,6" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Text="Data sources"/>
+              <TextBlock x:Name="AboutCredits" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
         </ScrollViewer>
       </TabItem>
     </TabControl>

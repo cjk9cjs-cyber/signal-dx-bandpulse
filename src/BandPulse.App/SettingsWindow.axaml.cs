@@ -69,7 +69,14 @@ public partial class SettingsWindow : Window
         AsBox.IsChecked = s.BlockedContinents.Contains("AS");
         OcBox.IsChecked = s.BlockedContinents.Contains("OC");
         AnBox.IsChecked = s.BlockedContinents.Contains("AN");
-        AboutText.Text = $"{AppInfo.Creator}\nVersion {AppInfo.DisplayVersion}\n{AppInfo.VersionDate}\n\n{AppInfo.Credit}";
+        AboutTagline.Text = AppInfo.Tagline;
+        AboutCreator.Text = AppInfo.CreatorName;
+        AboutCall.Text = AppInfo.CreatorCall;
+        AboutWebsite.Content = AppInfo.CreatorWebsiteHost;
+        AboutVersion.Text = AppInfo.DisplayVersion;
+        AboutVersionDate.Text = AppInfo.VersionDate;
+        AboutCopyright.Text = AppInfo.Copyright;
+        AboutCredits.Text = AppInfo.DataSourceCredits;
         UpdateStartupBox.IsChecked = s.CheckForUpdatesOnStartup;
         RefreshUpdateUi();
     }
@@ -87,6 +94,10 @@ public partial class SettingsWindow : Window
             UpdateNotesText.Text = string.IsNullOrWhiteSpace(release.ReleaseNotes)
                 ? $"BandPulse {ver} is ready to install."
                 : release.ReleaseNotes.Trim();
+        }
+        else if (string.IsNullOrWhiteSpace(UpdateStatusText.Text))
+        {
+            UpdateStatusText.Text = "Check GitHub Releases for a newer BandPulse.";
         }
     }
 
@@ -244,9 +255,53 @@ public partial class SettingsWindow : Window
         Avalonia.Application.Current?.Resources[key] as Avalonia.Media.IBrush
         ?? Avalonia.Media.Brushes.Gray;
 
-    void ReleaseNotes_OnClick(object? sender, RoutedEventArgs e)
+    void ReleaseNotes_OnClick(object? sender, RoutedEventArgs e) =>
+        OpenExternal(_owner?.AvailableUpdate?.HtmlUrl ?? AppInfo.ReleasesUrl);
+
+    void Website_OnClick(object? sender, RoutedEventArgs e) => OpenExternal(AppInfo.CreatorWebsiteUrl);
+
+    void GitHub_OnClick(object? sender, RoutedEventArgs e) => OpenExternal(AppInfo.RepoUrl);
+
+    void Howto_OnClick(object? sender, RoutedEventArgs e)
     {
-        string url = _owner?.AvailableUpdate?.HtmlUrl ?? AppInfo.ReleasesUrl;
+        HowtoStatus.Text = TryOpenBundledDoc("BandPulse-HOWTO.pdf") || TryOpenBundledDoc("HOWTO.md")
+            ? "Opened how-to guide."
+            : "How-to guide was not found next to the program.";
+    }
+
+    void Readme_OnClick(object? sender, RoutedEventArgs e)
+    {
+        HowtoStatus.Text = TryOpenBundledDoc("README.md")
+            ? "Opened README."
+            : "README was not found next to the program.";
+    }
+
+    static bool TryOpenBundledDoc(string fileName)
+    {
+        string baseDir = AppContext.BaseDirectory;
+        string[] candidates =
+        [
+            System.IO.Path.Combine(baseDir, "Docs", fileName),
+            System.IO.Path.Combine(baseDir, fileName)
+        ];
+        foreach (string path in candidates)
+        {
+            if (!System.IO.File.Exists(path)) continue;
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    static void OpenExternal(string url)
+    {
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
