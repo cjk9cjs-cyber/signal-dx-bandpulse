@@ -77,6 +77,18 @@ public static class SpotColumnLayout
         return ordered;
     }
 
+    /// <summary>
+    /// Grows the last visible column so the table fills the available width.
+    /// Saved widths stay unchanged when the columns already fill the table.
+    /// </summary>
+    public static double StretchedWidth(double savedWidth, double otherVisibleWidth, double availableWidth)
+    {
+        double saved = Math.Max(MinWidth, savedWidth);
+        double unused = availableWidth - otherVisibleWidth - saved;
+        if (unused <= 1) return saved;
+        return saved + unused;
+    }
+
     public static double DefaultWidth(string key)
     {
         foreach (var item in Defaults)

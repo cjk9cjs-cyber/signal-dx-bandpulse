@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BandPulse"
         x:Class="BandPulse.MainWindow"
         Title="Signal DX BandPulse"
         Icon="/Assets/BandPulse.ico"
@@ -20,18 +21,18 @@
             <TextBlock Text="BandPulse" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"/>
           </StackPanel>
         </StackPanel>
-        <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,0">
+        <WrapPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0">
           <TextBlock Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <TextBox x:Name="GridBox" Width="80" Margin="0,0,10,0"/>
+          <TextBox x:Name="GridBox" Width="76" Margin="0,0,8,0"/>
           <TextBlock Text="Radius" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="RadiusBox" Width="90" Margin="0,0,6,0"/>
-          <ComboBox x:Name="UnitBox" Width="70" Margin="0,0,10,0"/>
+          <ComboBox x:Name="RadiusBox" Width="82" Margin="0,0,6,0"/>
+          <ComboBox x:Name="UnitBox" Width="64" Margin="0,0,8,0"/>
           <TextBlock Text="Time" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip.Tip="How far back to count activity"/>
-          <ComboBox x:Name="WindowBox" Width="100" Margin="0,0,10,0" ToolTip.Tip="How far back to count activity"/>
+          <ComboBox x:Name="WindowBox" Width="88" Margin="0,0,8,0" ToolTip.Tip="How far back to count activity"/>
           <TextBlock Text="Mode" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="ModeBox" Width="90" Margin="0,0,10,0"/>
+          <ComboBox x:Name="ModeBox" Width="78" Margin="0,0,8,0"/>
           <TextBlock Text="View" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="PerspectiveBox" Width="150" Margin="0,0,10,0"/>
+          <ComboBox x:Name="PerspectiveBox" Width="138" Margin="0,0,8,0"/>
           <CheckBox x:Name="NeededOnlyBox" Content="Needed only" IsVisible="False" VerticalAlignment="Center" Margin="0,0,10,0"/>
           <Button Content="Apply" Click="Apply_OnClick" Margin="0,0,6,0"/>
           <Button x:Name="UpdateBadge" Content="Update" Click="UpdateBadge_OnClick" IsVisible="False" Margin="0,0,6,0" Background="{DynamicResource WarnBrush}" Foreground="White" FontWeight="SemiBold" ToolTip.Tip="A newer version of BandPulse is available — click to download and install"/>
@@ -53,8 +54,8 @@
 
     <Border DockPanel.Dock="Bottom" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="10,6">
       <Grid ColumnDefinitions="2*,*">
-        <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" x:Name="SourceText" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+        <TextBlock x:Name="StatusText" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+        <TextBlock Grid.Column="1" x:Name="SourceText" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
       </Grid>
     </Border>
 
@@ -68,7 +69,7 @@
       </StackPanel>
     </Border>
 
-    <Grid Margin="8" RowDefinitions="2*,4,*">
+    <Grid x:Name="MainSplitGrid" Margin="8" RowDefinitions="2*,4,*">
       <Border Background="{DynamicResource PanelBrush}" Padding="8">
         <DockPanel>
           <TextBlock DockPanel.Dock="Top" Text="BANDS MOST ACTIVE IN YOUR AREA" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
@@ -78,17 +79,18 @@
         </DockPanel>
       </Border>
       <GridSplitter Grid.Row="1" Height="4" Background="{DynamicResource BorderBrush}"/>
-      <Grid Grid.Row="2" ColumnDefinitions="2*,8,*">
+      <Grid x:Name="DetailSplitGrid" Grid.Row="2" ColumnDefinitions="*,4,220">
         <Border Background="{DynamicResource PanelBrush}" Padding="8">
           <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
               <TextBlock x:Name="DetailTitle" Text="Select a band" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+                <ToggleButton x:Name="DetailsToggle" Content="Details" Click="DetailsToggle_OnClick" ToolTip.Tip="Show or hide where signals come from"/>
                 <TextBlock Text="Source" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="SourceFilterBox" Width="140" ToolTip.Tip="Show all spots, only PSK Reporter, or only DX Feeds"/>
               </StackPanel>
             </DockPanel>
-            <DataGrid x:Name="SpotGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True" DoubleTapped="SpotGrid_OnDoubleTapped">
+            <DataGrid x:Name="SpotGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False" CanUserResizeColumns="True" CanUserReorderColumns="True" DoubleTapped="SpotGrid_OnDoubleTapped" HorizontalScrollBarVisibility="Auto">
               <DataGrid.Columns>
                 <DataGridTextColumn Header="UTC" Binding="{Binding UtcText}" Width="70"/>
                 <DataGridTextColumn Header="Call" Binding="{Binding Call}" Width="90"/>
@@ -113,10 +115,41 @@
             </DataGrid>
           </DockPanel>
         </Border>
-        <Border Grid.Column="2" Background="{DynamicResource PanelBrush}" Padding="8">
+        <GridSplitter x:Name="BreakdownSplitter" Grid.Column="1" Width="4" Background="{DynamicResource BorderBrush}" ResizeDirection="Columns" ToolTip.Tip="Drag to resize the breakdown panel"/>
+        <Border x:Name="BreakdownPanel" Grid.Column="2" Background="{DynamicResource PanelBrush}" Padding="8" MinWidth="180" MaxWidth="300">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="WHERE SIGNALS COME FROM" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
-            <TextBlock x:Name="BreakdownText" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
+            <TextBlock DockPanel.Dock="Top" Text="WHERE SIGNALS COME FROM" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+            <TextBlock x:Name="ContinentSummary" DockPanel.Dock="Top" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="12"/>
+            <ScrollViewer>
+              <StackPanel Spacing="6">
+                <local:CompassRose x:Name="DirectionCompass" HorizontalAlignment="Center" Width="112" Height="112"/>
+                <TextBlock Text="Top countries" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                <ItemsControl x:Name="CountryList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Grid ColumnDefinitions="*,Auto" Margin="0,0">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource AccentBrush}" Margin="8,0,0,0" FontSize="12"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Mode mix" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
+                <ItemsControl x:Name="ModeList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Margin="0,0,0,2">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Text="{Binding Name}" FontSize="12"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
+                        </Grid>
+                        <ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="5" Foreground="{DynamicResource AccentBrush}"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </ScrollViewer>
           </DockPanel>
         </Border>
       </Grid>

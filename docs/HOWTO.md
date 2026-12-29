@@ -104,7 +104,7 @@ Double-click a spot to look up the call. With a QRZ login saved, BandPulse shows
 
 ## Where signals come from
 
-The panel on the right breaks the selected band into continents and compass directions. It uses the same spots as the table.
+The panel on the right summarizes the selected band: continent counts, a small compass, the top countries heard, and the mode mix. It uses the same spots as the table. On a wide window the panel starts open. On a smaller window it starts closed so the spots table keeps the width. Click **Details** to show or hide it. Drag the splitter to make an open panel a little wider or narrower. The last spots-table column stretches to fill any leftover width.
 
 ## DX Feeds
 
@@ -143,7 +143,7 @@ If no login is saved, double-click opens the browser page. **QRZ details** then 
 
 A portable ending such as `/P`, `/M`, or `/QRP` is dropped, so `K1ABC/P` looks up `K1ABC`. A slash that is part of the call, such as `W1AW/KL7`, is kept and encoded in the web address. A `~` after an approximate call is ignored.
 
-Above the spots table, **Source** can show All, only PSK Reporter, or only DX Feeds. The table is always newest first. Choose **DX Feeds** when you want only cluster and RBN rows. The table shows at most 400 rows. In **All**, if that cap would hide every DX spot, BandPulse keeps the newest DX spots in the list and still sorts the visible rows by time.
+Above the spots table, **Source** can show All, only PSK Reporter, or only DX Feeds. A single-source filter stays newest first. **All** gives each active feed a fair share, mixes those rows so the top is a blend, and keeps each feed's own rows newest first. New spots from every active feed move into that feed's place at the top. Choose **DX Feeds** when you want only cluster and RBN rows. The table shows at most 400 rows.
 
 ## ADIF log
 

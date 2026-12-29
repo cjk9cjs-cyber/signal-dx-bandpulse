@@ -159,6 +159,36 @@ public class TrendDxQrzTests
     }
 
     [Fact]
+    public void All_view_top_changes_when_each_feed_gets_a_newer_spot()
+    {
+        var now = new DateTime(2026, 12, 29, 23, 20, 0, DateTimeKind.Utc);
+        var first = Feed("PSK Reporter", SpotSourceKind.PskReporter, now.AddMinutes(-2), 6)
+            .Concat(Feed("Reverse Beacon Network", SpotSourceKind.DxFeed, now.AddMinutes(-1), 6))
+            .Concat(Feed("NC7J DX Cluster", SpotSourceKind.DxFeed, now.AddMinutes(-1), 6))
+            .OrderByDescending(s => s.Spot.Utc)
+            .ToList();
+        var before = BandRanker.CapDetail(first, 9, reserveDx: true);
+        DateTime pskBefore = before.First(s => s.Spot.SourceName == "PSK Reporter").Spot.Utc;
+        DateTime rbnBefore = before.First(s => s.Spot.SourceName == "Reverse Beacon Network").Spot.Utc;
+        DateTime ncBefore = before.First(s => s.Spot.SourceName == "NC7J DX Cluster").Spot.Utc;
+
+        var later = now.AddMinutes(1);
+        var second = Feed("PSK Reporter", SpotSourceKind.PskReporter, later, 6)
+            .Concat(Feed("Reverse Beacon Network", SpotSourceKind.DxFeed, later, 6))
+            .Concat(Feed("NC7J DX Cluster", SpotSourceKind.DxFeed, later, 6))
+            .OrderByDescending(s => s.Spot.Utc)
+            .ToList();
+        var after = BandRanker.CapDetail(second, 9, reserveDx: true);
+        Assert.True(after.First(s => s.Spot.SourceName == "PSK Reporter").Spot.Utc > pskBefore);
+        Assert.True(after.First(s => s.Spot.SourceName == "Reverse Beacon Network").Spot.Utc > rbnBefore);
+        Assert.True(after.First(s => s.Spot.SourceName == "NC7J DX Cluster").Spot.Utc > ncBefore);
+        Assert.Contains(after.Take(3), s => s.Spot.SourceName == "PSK Reporter");
+        Assert.Contains(after.Take(3), s => s.Spot.SourceName == "Reverse Beacon Network");
+        Assert.Contains(after.Take(3), s => s.Spot.SourceName == "NC7J DX Cluster");
+        Assert.All(after.Take(3), s => Assert.Equal(later, s.Spot.Utc));
+    }
+
+    [Fact]
     public void Single_source_cap_stays_newest_first()
     {
         var now = new DateTime(2026, 12, 29, 23, 0, 0, DateTimeKind.Utc);

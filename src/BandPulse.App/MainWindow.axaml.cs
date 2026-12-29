@@ -31,6 +31,8 @@ public partial class MainWindow : Window
     readonly DispatcherTimer _conditionsRefresh = new() { Interval = TimeSpan.FromMinutes(3) };
     readonly DispatcherTimer _columnSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
     readonly DispatcherTimer _windowSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    readonly DispatcherTimer _panelSave = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    readonly Dictionary<string, double> _columnBaseWidths = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, BandRowUi> _bandRows = new(StringComparer.OrdinalIgnoreCase);
     readonly ObservableCollection<SpotRow> _spotRows = [];
     ReleaseUpdateInfo? _availableUpdate;
@@ -43,6 +45,7 @@ public partial class MainWindow : Window
     bool _downloadingUpdate;
     bool _applyingColumns;
     bool _applyingWindow;
+    bool _applyingBreakdown;
     double _normalLeft;
     double _normalTop;
     double _normalWidth = 1440;
@@ -80,11 +83,20 @@ public partial class MainWindow : Window
             await StartAsync();
         };
         PositionChanged += (_, _) => NoteWindowChanged();
-        Resized += (_, _) => NoteWindowChanged();
+        Resized += (_, _) =>
+        {
+            NoteWindowChanged();
+            ApplyBreakdownLayout();
+            ApplyMainRowSplit();
+        };
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty)
+            {
                 NoteWindowChanged();
+                ApplyBreakdownLayout();
+                ApplyMainRowSplit();
+            }
         };
         Closed += async (_, _) =>
         {
@@ -93,6 +105,7 @@ public partial class MainWindow : Window
             _clock.Stop();
             FlushSpotColumns();
             FlushWindowPlacement();
+            FlushBreakdownPanelWidth();
             await _engine.DisposeAsync();
         };
         _engine.Changed += () => Dispatcher.UIThread.Post(() =>
@@ -109,6 +122,19 @@ public partial class MainWindow : Window
         {
             _windowSave.Stop();
             SaveWindowPlacement();
+        };
+        _panelSave.Tick += (_, _) =>
+        {
+            _panelSave.Stop();
+            SaveBreakdownPanelWidth();
+        };
+        SpotGrid.SizeChanged += (_, _) => StretchLastSpotColumn();
+        BreakdownPanel.SizeChanged += (_, _) =>
+        {
+            StretchLastSpotColumn();
+            if (!_ready) return;
+            _panelSave.Stop();
+            _panelSave.Start();
         };
         _uiRefresh.Tick += (_, _) =>
         {
@@ -152,6 +178,9 @@ public partial class MainWindow : Window
         LoadControls();
         ApplySpotColumns(_engine.Settings.SpotColumns);
         ApplyLogColumnVisibility();
+        ApplyBreakdownLayout();
+        ApplyMainRowSplit();
+        StretchLastSpotColumn();
         if (!Maidenhead.IsValid(_engine.Settings.MyGrid))
             await PromptGridAsync();
         _ready = true;
@@ -731,6 +760,7 @@ public partial class MainWindow : Window
         {
             var column = SpotGrid.Columns[i];
             _columnKeys[column] = keys[i];
+            _columnBaseWidths[keys[i]] = column.Width.IsAbsolute ? column.Width.Value : SpotColumnLayout.DefaultWidth(keys[i]);
             column.CanUserResize = true;
             column.CanUserReorder = true;
             column.MinWidth = SpotColumnLayout.MinWidth;
@@ -750,7 +780,14 @@ public partial class MainWindow : Window
         if (_applyingColumns || !_ready) return;
         if (e.Property.Name is not ("Width" or "IsVisible" or "DisplayIndex"))
             return;
+        if (e.Property.Name == "Width" && sender is DataGridColumn resized &&
+            _columnKeys.TryGetValue(resized, out string? resizedKey) &&
+            resized.Width.IsAbsolute)
+        {
+            _columnBaseWidths[resizedKey] = resized.Width.Value;
+        }
         QueueSaveSpotColumns();
+        StretchLastSpotColumn();
     }
 
     void ApplySpotColumns(IEnumerable<SpotColumnSetting>? saved)
@@ -765,6 +802,7 @@ public partial class MainWindow : Window
                 if (column is null) continue;
                 column.Width = new DataGridLength(setting.Width);
                 column.IsVisible = setting.Visible;
+                _columnBaseWidths[setting.Key] = setting.Width;
             }
             foreach (var setting in layout)
             {
@@ -777,6 +815,7 @@ public partial class MainWindow : Window
         {
             _applyingColumns = false;
         }
+        StretchLastSpotColumn();
     }
 
     void QueueSaveSpotColumns()
@@ -977,6 +1016,7 @@ public partial class MainWindow : Window
         {
             _applyingColumns = false;
         }
+        StretchLastSpotColumn();
     }
 
     List<SpotColumnSetting> CaptureSpotColumns()
@@ -985,7 +1025,9 @@ public partial class MainWindow : Window
         foreach (var column in SpotGrid.Columns)
         {
             if (!_columnKeys.TryGetValue(column, out string? key)) continue;
-            double width = column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth;
+            double width = _columnBaseWidths.TryGetValue(key, out double baseWidth)
+                ? baseWidth
+                : column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth;
             bool visible = column.IsVisible;
             if (key == "Log" && !_engine.Log.HasLog)
                 visible = _engine.Settings.LogColumnVisible ?? true;
@@ -1052,6 +1094,7 @@ public partial class MainWindow : Window
             ApplySpotColumns(null);
             _engine.Settings.LogColumnVisible = null;
             ApplyLogColumnVisibility();
+            StretchLastSpotColumn();
             FlushSpotColumns();
         };
         menu.Items.Add(reset);
@@ -1103,6 +1146,7 @@ public partial class MainWindow : Window
         if (column is null || neighbor is null) return;
         column.DisplayIndex = neighbor.DisplayIndex;
         QueueSaveSpotColumns();
+        StretchLastSpotColumn();
     }
 
     void ToggleSpotColumn(string key, bool visible)
@@ -1115,6 +1159,7 @@ public partial class MainWindow : Window
         if (key == "Log" && _engine.Log.HasLog)
             _engine.Settings.LogColumnVisible = visible;
         QueueSaveSpotColumns();
+        StretchLastSpotColumn();
     }
 
     DataGridColumn? ColumnFor(string key)
@@ -1133,7 +1178,7 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(band))
         {
             _spotRows.Clear();
-            BreakdownText.Text = "";
+            ShowBreakdown(null);
             return;
         }
 
@@ -1173,55 +1218,122 @@ public partial class MainWindow : Window
         if (scroll is not null)
             scroll.Offset = offset;
 
-        var continents = detail.GroupBy(s => s.Continent ?? "?")
-            .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Key}: {g.Count()}");
-        var dirs = detail.Where(s => s.BearingDegrees is not null)
-            .GroupBy(s => Maidenhead.CompassPoint(s.BearingDegrees!.Value))
-            .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Key}: {g.Count()}");
-        string breakdown = "Continents\n" + string.Join("\n", continents) + "\n\nDirections\n" + string.Join("\n", dirs);
-        if (BreakdownText.Text != breakdown) BreakdownText.Text = breakdown;
+        ShowBreakdown(detail);
+        StretchLastSpotColumn();
+    }
+
+    void ShowBreakdown(IReadOnlyList<EnrichedSpot>? detail)
+    {
+        if (detail is null || detail.Count == 0)
+        {
+            DirectionCompass.Directions = [];
+            CountryList.ItemsSource = null;
+            ModeList.ItemsSource = null;
+            ContinentSummary.Text = "";
+            return;
+        }
+
+        var breakdown = BandBreakdown.From(detail, topCountries: 4);
+        DirectionCompass.Directions = breakdown.Directions;
+        CountryList.ItemsSource = breakdown.Countries;
+        ModeList.ItemsSource = breakdown.Modes.Take(4).ToList();
+        ContinentSummary.Text = string.Join("   ", breakdown.Continents.Select(c => $"{c.Name} {c.Count}"));
+    }
+
+    void DetailsToggle_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_applyingBreakdown || !_ready) return;
+        _engine.Settings.BreakdownPanelOpen = DetailsToggle.IsChecked == true;
+        _engine.SaveSettings();
+        ApplyBreakdownLayout();
+        StretchLastSpotColumn();
+    }
+
+    void ApplyBreakdownLayout()
+    {
+        double windowWidth = Bounds.Width > 0 ? Bounds.Width : Width;
+        bool open = BreakdownPanelLayout.IsOpen(_engine.Settings.BreakdownPanelOpen, windowWidth);
+        double width = BreakdownPanelLayout.ClampWidth(_engine.Settings.BreakdownPanelWidth);
+        _applyingBreakdown = true;
+        try
+        {
+            DetailsToggle.IsChecked = open;
+            BreakdownPanel.IsVisible = open;
+            BreakdownSplitter.IsVisible = open;
+            DetailSplitGrid.ColumnDefinitions[1].Width = new GridLength(open ? 4 : 0);
+            DetailSplitGrid.ColumnDefinitions[2].Width = new GridLength(open ? width : 0);
+        }
+        finally
+        {
+            _applyingBreakdown = false;
+        }
+    }
+
+    void ApplyMainRowSplit()
+    {
+        double height = Bounds.Height > 0 ? Bounds.Height : Height;
+        bool preferSpots = BreakdownPanelLayout.PreferSpotsHeight(height);
+        MainSplitGrid.RowDefinitions[0].Height = new GridLength(preferSpots ? 1.15 : 2, GridUnitType.Star);
+        MainSplitGrid.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
+    }
+
+    void FlushBreakdownPanelWidth()
+    {
+        _panelSave.Stop();
+        if (_ready) SaveBreakdownPanelWidth();
+    }
+
+    void SaveBreakdownPanelWidth()
+    {
+        if (!_ready || !BreakdownPanel.IsVisible) return;
+        double width = BreakdownPanel.Bounds.Width;
+        if (width < BreakdownPanelLayout.MinWidth || width > BreakdownPanelLayout.MaxWidth) return;
+        _engine.Settings.BreakdownPanelWidth = Math.Round(width);
+        _engine.SaveSettings();
+    }
+
+    void StretchLastSpotColumn()
+    {
+        if (SpotGrid.Bounds.Width < 40) return;
+        var visible = SpotGrid.Columns
+            .Where(c => c.IsVisible)
+            .OrderBy(c => c.DisplayIndex)
+            .ToList();
+        if (visible.Count == 0) return;
+
+        _applyingColumns = true;
+        try
+        {
+            foreach (var column in visible)
+            {
+                if (!_columnKeys.TryGetValue(column, out string? key)) continue;
+                double baseWidth = _columnBaseWidths.TryGetValue(key, out double saved)
+                    ? saved
+                    : column.Width.IsAbsolute ? column.Width.Value : SpotColumnLayout.DefaultWidth(key);
+                column.Width = new DataGridLength(baseWidth);
+            }
+
+            var last = visible[^1];
+            if (!_columnKeys.TryGetValue(last, out string? lastKey)) return;
+            double lastBase = _columnBaseWidths.TryGetValue(lastKey, out double savedLast)
+                ? savedLast
+                : last.Width.IsAbsolute ? last.Width.Value : SpotColumnLayout.DefaultWidth(lastKey);
+            last.MinWidth = Math.Max(SpotColumnLayout.MinWidth, lastBase);
+            last.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+        }
+        finally
+        {
+            _applyingColumns = false;
+        }
     }
 
     void SyncSpotRows(List<SpotRow> next)
     {
-        if (next.Count > 80 || _spotRows.Count > 80)
-        {
-            _spotRows.Clear();
-            foreach (var row in next)
-                _spotRows.Add(row);
-            return;
-        }
-
-        int i = 0;
-        while (i < next.Count)
-        {
-            if (i < _spotRows.Count && _spotRows[i].Key == next[i].Key)
-            {
-                if (!_spotRows[i].SameDisplay(next[i]))
-                    _spotRows[i] = next[i];
-            }
-            else if (i < _spotRows.Count)
-            {
-                int existing = -1;
-                for (int j = i + 1; j < _spotRows.Count; j++)
-                {
-                    if (_spotRows[j].Key == next[i].Key) { existing = j; break; }
-                }
-                if (existing >= 0)
-                    _spotRows.Move(existing, i);
-                else
-                    _spotRows.Insert(i, next[i]);
-            }
-            else
-            {
-                _spotRows.Add(next[i]);
-            }
-            i++;
-        }
-        while (_spotRows.Count > next.Count)
-            _spotRows.RemoveAt(_spotRows.Count - 1);
+        // Always rebuild in the engine order. The All view is mixed, not newest-first,
+        // and an in-place move can leave the grid showing a stale order.
+        _spotRows.Clear();
+        foreach (var row in next)
+            _spotRows.Add(row);
     }
 
     void LoadRadiusControls(AppSettings s)
