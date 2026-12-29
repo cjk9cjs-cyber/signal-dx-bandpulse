@@ -17,9 +17,44 @@
     <SolidColorBrush x:Key="WantedBrush" Color="#FF4545"/>
     <SolidColorBrush x:Key="WantedRowBrush" Color="#4A1212"/>
     <SolidColorBrush x:Key="UpdateButtonBrush" Color="#C45C26"/>
+    <FontFamily x:Key="UiFont">avares://BandPulse/Assets/Fonts#Cascadia Mono, Cascadia Mono, Consolas, Courier New</FontFamily>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+    <Style Selector="Window">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="DataGrid">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="RowHeight" Value="22"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="CheckBox">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
+    <Style Selector="ToolTip">
+      <Setter Property="FontFamily" Value="{StaticResource UiFont}"/>
+    </Style>
   </Application.Styles>
 </Application>

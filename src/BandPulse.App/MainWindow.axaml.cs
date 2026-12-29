@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     string? _selectedBand;
     string? _selectedSpotKey;
     bool _ready;
+    bool _loadingControls;
     bool _uiDirty;
     bool _checkingUpdates;
     bool _downloadingUpdate;
@@ -38,7 +39,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        RadiusBox.ItemsSource = new[] { "100", "250", "500", "1000" };
+        UnitBox.ItemsSource = new[] { "mi", "km" };
+        UnitBox.SelectionChanged += UnitBox_OnSelectionChanged;
         WindowBox.ItemsSource = new[] { "15", "30", "60" };
         ModeBox.ItemsSource = new[] { "All", "FT8", "FT4", "CW", "RTTY", "SSB", "WSPR", "JS8", "PSK" };
         PerspectiveBox.ItemsSource = new[] { "Heard in my area", "Sent from my area", "Both" };
@@ -69,9 +71,15 @@ public partial class MainWindow : Window
         SpotGrid.LoadingRow += (_, e) =>
         {
             if (e.Row.DataContext is SpotRow row && row.Wanted)
+            {
                 e.Row.Background = Brush("WantedRowBrush");
+                e.Row.FontWeight = FontWeight.SemiBold;
+            }
             else
+            {
                 e.Row.Background = Brushes.Transparent;
+                e.Row.FontWeight = FontWeight.Normal;
+            }
         };
     }
 
@@ -246,14 +254,16 @@ public partial class MainWindow : Window
 
     void LoadControls()
     {
+        _loadingControls = true;
         var s = _engine.Settings;
         GridBox.Text = s.MyGrid;
-        RadiusBox.SelectedItem = s.RadiusMiles.ToString();
+        LoadRadiusControls(s);
         WindowBox.SelectedItem = s.WindowMinutes.ToString();
         ModeBox.SelectedItem = string.IsNullOrWhiteSpace(s.ModeFilter) ? "All" : s.ModeFilter;
         PerspectiveBox.SelectedIndex = (int)s.Perspective;
         NeededOnlyBox.IsChecked = s.NeededOnly;
         NeededOnlyBox.IsVisible = _engine.Log.HasLog;
+        _loadingControls = false;
     }
 
     async Task PromptGridAsync()
@@ -263,6 +273,7 @@ public partial class MainWindow : Window
         if (result is null) return;
         _engine.Settings.MyGrid = result.MyGrid;
         _engine.Settings.MyCall = result.MyCall;
+        _engine.Settings.DistanceUnit = result.DistanceUnit;
         _engine.Settings.RadiusMiles = result.RadiusMiles;
         await _engine.ApplySettingsAsync(_engine.Settings);
         LoadControls();
@@ -279,7 +290,9 @@ public partial class MainWindow : Window
             return;
         }
         s.MyGrid = grid;
-        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius)) s.RadiusMiles = radius;
+        s.DistanceUnit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
+        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius))
+            s.RadiusMiles = DistanceUnits.RadiusMilesFromChoice(radius, s.DistanceUnit);
         if (int.TryParse(WindowBox.SelectedItem?.ToString(), out int window)) s.WindowMinutes = window;
         s.ModeFilter = ModeBox.SelectedItem?.ToString() ?? "All";
         s.Perspective = (AreaPerspective)Math.Max(0, PerspectiveBox.SelectedIndex);
@@ -334,7 +347,7 @@ public partial class MainWindow : Window
             : "";
         if (SolarText.Text != solar) SolarText.Text = solar;
 
-        string status = $"{_engine.LoadState}  ·  {_engine.Settings.MyGrid}  ·  {_engine.Settings.RadiusMiles} mi  ·  {enriched.Count} spots";
+        string status = $"{_engine.LoadState}  ·  {_engine.Settings.MyGrid}  ·  {DistanceUnits.FormatRadius(_engine.Settings.RadiusMiles, _engine.Settings.DistanceUnit)}  ·  {enriched.Count} spots";
         if (StatusText.Text != status) StatusText.Text = status;
 
         string sources = string.Join("   ", _engine.Statuses.Select(s => $"{s.Name}: {s.State}"));
@@ -452,7 +465,7 @@ public partial class MainWindow : Window
     {
         row.Title.Text = rank.IsTop ? $"{rank.Band}   TOP" : rank.Band;
         row.Title.Foreground = rank.IsTop ? Brush("CqBrush") : Brush("AccentBrush");
-        row.Stats.Text = $"{rank.UniqueStations} stn   {rank.SpotCount} spots   SNR {Fmt(rank.TypicalSnr)}   {Fmt(rank.TypicalMiles)}/{Fmt(rank.MaxMiles)} mi   {rank.Trend}" +
+        row.Stats.Text = $"{rank.UniqueStations} stn   {rank.SpotCount} spots   SNR {Fmt(rank.TypicalSnr)}   {FmtDist(rank.TypicalMiles)}/{FmtDist(rank.MaxMiles)} {DistanceUnits.Normalize(_engine.Settings.DistanceUnit)}   {rank.Trend}" +
                          (rank.DxFeedCount > 0 ? $"   DX Feeds {rank.DxFeedCount}" : "") +
                          (_engine.Log.HasLog ? $"   needed {rank.NeededCountries}" : "");
         row.Bar.Value = rank.BarFraction;
@@ -480,7 +493,7 @@ public partial class MainWindow : Window
             Grid = s.DisplayGrid,
             Flag = FlagImages.Get(s.FlagKey),
             Snr = s.Spot.SnrDb?.ToString() ?? "",
-            Miles = s.DistanceMiles is double m ? Math.Round(m).ToString() : "",
+            Miles = DistanceUnits.FormatDistance(s.DistanceMiles, _engine.Settings.DistanceUnit),
             Bearing = s.BearingDegrees is double b ? Math.Round(b).ToString() : "",
             Mode = s.Spot.Mode,
             Source = s.Spot.SourceName,
@@ -544,6 +557,37 @@ public partial class MainWindow : Window
         while (_spotRows.Count > next.Count)
             _spotRows.RemoveAt(_spotRows.Count - 1);
     }
+
+    void LoadRadiusControls(AppSettings s)
+    {
+        string unit = DistanceUnits.Normalize(s.DistanceUnit);
+        UnitBox.SelectedItem = unit;
+        var choices = DistanceUnits.Choices(unit).Select(v => v.ToString()).ToArray();
+        RadiusBox.ItemsSource = choices;
+        int shown = DistanceUnits.DisplayRadius(s.RadiusMiles, unit);
+        int index = Array.IndexOf(choices, shown.ToString());
+        RadiusBox.SelectedIndex = index < 0 ? 1 : index;
+        foreach (var column in SpotGrid.Columns)
+        {
+            if (column is DataGridTextColumn text && text.Binding is Avalonia.Data.Binding binding && binding.Path == "Miles")
+                text.Header = DistanceUnits.ColumnHeader(unit);
+        }
+    }
+
+    async void UnitBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready || _loadingControls) return;
+        var s = _engine.Settings;
+        string unit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
+        if (unit == DistanceUnits.Normalize(s.DistanceUnit)) return;
+        s.DistanceUnit = unit;
+        LoadRadiusControls(s);
+        await _engine.ApplySettingsAsync(s);
+        Refresh();
+    }
+
+    string FmtDist(int? miles) =>
+        miles is int m ? Math.Round(DistanceUnits.ToDisplay(m, _engine.Settings.DistanceUnit)).ToString() : "—";
 
     static string Fmt(int? v) => v?.ToString() ?? "—";
 

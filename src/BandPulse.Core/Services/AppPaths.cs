@@ -6,9 +6,12 @@ public static class AppPaths
     {
         get
         {
-            string dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SignalDxBandPulse");
+            string? overrideDir = Environment.GetEnvironmentVariable("BANDPULSE_DATA_DIR");
+            string dir = !string.IsNullOrWhiteSpace(overrideDir)
+                ? overrideDir
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "SignalDxBandPulse");
             Directory.CreateDirectory(dir);
             return dir;
         }

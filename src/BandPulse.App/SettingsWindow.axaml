@@ -6,7 +6,8 @@
         Width="760" Height="620"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource BgBrush}"
-        FontFamily="Cascadia Mono, Consolas, Courier New"
+        FontFamily="{StaticResource UiFont}"
+        FontSize="13"
         Foreground="{DynamicResource TextBrush}">
   <DockPanel Margin="12">
     <Button DockPanel.Dock="Bottom" Content="Save" Click="Save_OnClick" HorizontalAlignment="Right" Margin="0,10,0,0"/>
@@ -17,7 +18,9 @@
           <TextBox x:Name="GridBox"/>
           <TextBlock Text="Callsign"/>
           <TextBox x:Name="CallBox"/>
-          <TextBlock Text="Radius miles"/>
+          <TextBlock Text="Distance unit"/>
+          <ComboBox x:Name="UnitBox"/>
+          <TextBlock Text="Radius"/>
           <ComboBox x:Name="RadiusBox"/>
           <CheckBox x:Name="BandAlertBox" Content="Alert when a chosen band crosses a station threshold"/>
           <TextBox x:Name="BandAlertBandBox" Watermark="20m"/>
@@ -83,7 +86,8 @@
         <ScrollViewer>
           <StackPanel Margin="12" Spacing="8">
             <Image Source="/Assets/BandPulse.png" Width="72" Height="72" HorizontalAlignment="Left"/>
-            <TextBlock x:Name="AboutText" TextWrapping="Wrap"/>
+            <TextBlock Text="Signal DX BandPulse" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
+            <TextBlock x:Name="AboutText" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
             <TextBlock Text="Updates" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" Margin="0,10,0,0"/>
             <CheckBox x:Name="UpdateStartupBox" Content="Check for updates automatically on startup"/>
             <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap" Foreground="{DynamicResource GoodBrush}"/>

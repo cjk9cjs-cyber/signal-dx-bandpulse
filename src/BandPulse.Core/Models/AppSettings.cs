@@ -19,6 +19,7 @@ public sealed class AppSettings
     public string MyGrid { get; set; } = "";
     public string MyCall { get; set; } = "";
     public int RadiusMiles { get; set; } = 250;
+    public string DistanceUnit { get; set; } = "mi";
     public int WindowMinutes { get; set; } = 30;
     public string ModeFilter { get; set; } = "All";
     public AreaPerspective Perspective { get; set; } = AreaPerspective.HeardInArea;

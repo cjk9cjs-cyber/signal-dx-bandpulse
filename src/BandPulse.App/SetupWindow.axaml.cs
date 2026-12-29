@@ -10,20 +10,32 @@ public partial class SetupWindow : Window
     public SetupWindow()
     {
         InitializeComponent();
-        RadiusBox.ItemsSource = new[] { "100", "250", "500", "1000" };
-        RadiusBox.SelectedItem = "250";
+        UnitBox.ItemsSource = new[] { "mi", "km" };
+        UnitBox.SelectedIndex = 0;
+        UnitBox.SelectionChanged += (_, _) => LoadRadiusChoices();
+        LoadRadiusChoices();
+    }
+
+    void LoadRadiusChoices()
+    {
+        string unit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
+        var choices = DistanceUnits.Choices(unit).Select(v => v.ToString()).ToArray();
+        RadiusBox.ItemsSource = choices;
+        RadiusBox.SelectedIndex = 1;
     }
 
     void Start_OnClick(object? sender, RoutedEventArgs e)
     {
         string grid = (GridBox.Text ?? "").Trim().ToUpperInvariant();
         if (!Maidenhead.IsValid(grid)) return;
+        string unit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
         int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius);
         Close(new AppSettings
         {
             MyGrid = grid,
             MyCall = (CallBox.Text ?? "").Trim().ToUpperInvariant(),
-            RadiusMiles = radius == 0 ? 250 : radius
+            DistanceUnit = unit,
+            RadiusMiles = radius == 0 ? 250 : DistanceUnits.RadiusMilesFromChoice(radius, unit)
         });
     }
 }

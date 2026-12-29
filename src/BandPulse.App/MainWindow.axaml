@@ -6,7 +6,7 @@
         Width="1440" Height="920"
         MinWidth="980" MinHeight="640"
         Background="{DynamicResource BgBrush}"
-        FontFamily="Cascadia Mono, Consolas, Courier New"
+        FontFamily="{StaticResource UiFont}"
         FontSize="13"
         Foreground="{DynamicResource TextBrush}">
   <DockPanel>
@@ -23,7 +23,8 @@
           <TextBlock Text="Grid" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBox x:Name="GridBox" Width="80" Margin="0,0,10,0"/>
           <TextBlock Text="Radius" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="RadiusBox" Width="90" Margin="0,0,10,0"/>
+          <ComboBox x:Name="RadiusBox" Width="90" Margin="0,0,6,0"/>
+          <ComboBox x:Name="UnitBox" Width="70" Margin="0,0,10,0"/>
           <TextBlock Text="Window" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <ComboBox x:Name="WindowBox" Width="90" Margin="0,0,10,0"/>
           <TextBlock Text="Mode" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>

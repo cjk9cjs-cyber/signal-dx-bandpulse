@@ -12,5 +12,5 @@ public static class AppInfo
     public const string ReleasesUrl = "https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases";
     public const string Credit =
         "Data from PSK Reporter by Philip Gladstone. Live spots from mqtt.pskreporter.info by Tom Fanning M0LTE. " +
-        "Solar data from NOAA SWPC. Flag icons from flag-icons (MIT). DX Feed locations without a decoded grid use a callsign-prefix approximation.";
+        "Solar data from NOAA SWPC. Country flags match Signal DX Digi Decoder. DX Feed locations without a decoded grid use a callsign-prefix approximation.";
 }

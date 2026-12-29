@@ -107,17 +107,26 @@ public sealed class PskReporterSource : ISpotSource
         }
 
         var squares = Maidenhead.SquaresCovering(_settings.MyGrid, _settings.RadiusMiles);
+        bool wholeFeed = DistanceUnits.UseWholeFeed(_settings.RadiusMiles, squares.Count);
         var filters = new List<MqttTopicFilter>();
-        foreach (string square in squares)
+        if (wholeFeed)
         {
-            filters.Add(new MqttTopicFilterBuilder().WithTopic($"pskr/filter/v2/+/+/+/+/{square}/#").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).Build());
-            filters.Add(new MqttTopicFilterBuilder().WithTopic($"pskr/filter/v2/+/+/+/+/+/{square}/#").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).Build());
+            filters.Add(new MqttTopicFilterBuilder().WithTopic("pskr/filter/v2/#").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).Build());
+        }
+        else
+        {
+            foreach (string square in squares)
+            {
+                filters.Add(new MqttTopicFilterBuilder().WithTopic($"pskr/filter/v2/+/+/+/+/{square}/#").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).Build());
+                filters.Add(new MqttTopicFilterBuilder().WithTopic($"pskr/filter/v2/+/+/+/+/+/{square}/#").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).Build());
+            }
         }
 
         if (filters.Count > 0)
             await _client.SubscribeAsync(new MqttClientSubscribeOptions { TopicFilters = filters }, ct).ConfigureAwait(false);
 
-        Report(SourceState.Live, $"{(tls ? "TLS 1884" : "1883")} · {squares.Count} grids · {_spots} spots");
+        string coverage = wholeFeed ? "whole feed" : $"{squares.Count} grids";
+        Report(SourceState.Live, $"{(tls ? "TLS 1884" : "1883")} · {coverage} · {_spots} spots");
 
         int lastReported = _spots;
         while (!ct.IsCancellationRequested && _client.IsConnected)
@@ -125,7 +134,7 @@ public sealed class PskReporterSource : ISpotSource
             await Task.Delay(2000, ct).ConfigureAwait(false);
             if (_spots == lastReported) continue;
             lastReported = _spots;
-            Report(SourceState.Live, $"{(tls ? "TLS 1884" : "1883")} · {squares.Count} grids · {_spots} spots");
+            Report(SourceState.Live, $"{(tls ? "TLS 1884" : "1883")} · {coverage} · {_spots} spots");
         }
 
         if (!ct.IsCancellationRequested)

@@ -32,8 +32,11 @@ public partial class SettingsWindow : Window
         var s = _engine.Settings;
         GridBox.Text = s.MyGrid;
         CallBox.Text = s.MyCall;
-        RadiusBox.ItemsSource = new[] { "100", "250", "500", "1000" };
-        RadiusBox.SelectedItem = s.RadiusMiles.ToString();
+        UnitBox.ItemsSource = new[] { "mi", "km" };
+        UnitBox.SelectedItem = DistanceUnits.Normalize(s.DistanceUnit);
+        UnitBox.SelectionChanged -= UnitBox_OnSelectionChanged;
+        UnitBox.SelectionChanged += UnitBox_OnSelectionChanged;
+        LoadRadiusChoices(s.DistanceUnit, s.RadiusMiles);
         BandAlertBox.IsChecked = s.BandOpenAlertEnabled;
         BandAlertBandBox.Text = s.BandOpenAlertBand;
         BandAlertCountBox.Text = s.BandOpenAlertStations.ToString();
@@ -62,7 +65,7 @@ public partial class SettingsWindow : Window
         LogStatus.Text = _engine.Log.HasLog
             ? $"{_engine.Log.Count} records · last import {_engine.Log.LastImportUtc:yyyy-MM-dd HH:mm} UTC"
             : "No log imported.";
-        AboutText.Text = $"{AppInfo.ProductName}\n{AppInfo.Creator}\nVersion {AppInfo.DisplayVersion}\n{AppInfo.VersionDate}\n\n{AppInfo.Credit}";
+        AboutText.Text = $"{AppInfo.Creator}\nVersion {AppInfo.DisplayVersion}\n{AppInfo.VersionDate}\n\n{AppInfo.Credit}";
         UpdateStartupBox.IsChecked = s.CheckForUpdatesOnStartup;
         RefreshUpdateUi();
     }
@@ -160,7 +163,9 @@ public partial class SettingsWindow : Window
         string grid = (GridBox.Text ?? "").Trim().ToUpperInvariant();
         if (Maidenhead.IsValid(grid)) s.MyGrid = grid;
         s.MyCall = (CallBox.Text ?? "").Trim().ToUpperInvariant();
-        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius)) s.RadiusMiles = radius;
+        s.DistanceUnit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
+        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int radius))
+            s.RadiusMiles = DistanceUnits.RadiusMilesFromChoice(radius, s.DistanceUnit);
         s.BandOpenAlertEnabled = BandAlertBox.IsChecked == true;
         s.BandOpenAlertBand = (BandAlertBandBox.Text ?? "20m").Trim();
         if (int.TryParse(BandAlertCountBox.Text, out int count)) s.BandOpenAlertStations = count;
@@ -202,6 +207,25 @@ public partial class SettingsWindow : Window
         await _owner.InstallUpdateAsync();
         UpdateProgress.IsVisible = false;
         RefreshUpdateUi();
+    }
+
+    void LoadRadiusChoices(string? unit, int radiusMiles)
+    {
+        string normalized = DistanceUnits.Normalize(unit);
+        var choices = DistanceUnits.Choices(normalized).Select(v => v.ToString()).ToArray();
+        RadiusBox.ItemsSource = choices;
+        int shown = DistanceUnits.DisplayRadius(radiusMiles, normalized);
+        int index = Array.IndexOf(choices, shown.ToString());
+        RadiusBox.SelectedIndex = index < 0 ? 1 : index;
+    }
+
+    void UnitBox_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        string unit = DistanceUnits.Normalize(UnitBox.SelectedItem?.ToString());
+        int miles = _engine.Settings.RadiusMiles;
+        if (int.TryParse(RadiusBox.SelectedItem?.ToString(), out int displayed))
+            miles = DistanceUnits.RadiusMilesFromChoice(displayed, _engine.Settings.DistanceUnit);
+        LoadRadiusChoices(unit, miles);
     }
 
     void ReleaseNotes_OnClick(object? sender, RoutedEventArgs e)

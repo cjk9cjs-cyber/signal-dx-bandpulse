@@ -46,7 +46,7 @@ dotnet test
 
 ## Data credits
 
-Data from PSK Reporter by Philip Gladstone. Live spots from mqtt.pskreporter.info by Tom Fanning M0LTE. Solar data from NOAA SWPC. Flag icons from flag-icons (MIT). See THIRD-PARTY-NOTICES.md.
+Data from PSK Reporter by Philip Gladstone. Live spots from mqtt.pskreporter.info by Tom Fanning M0LTE. Solar data from NOAA SWPC. Country flags are the Digi Decoder PNG set; most match Flagcdn.com / Flagpedia.net. The UI uses Cascadia Mono. See THIRD-PARTY-NOTICES.md.
 
 ## Updates
 

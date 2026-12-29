@@ -5,7 +5,7 @@ BandPulse shows which bands are busiest near you.
 ## First start
 
 1. Enter your Maidenhead grid (4 or 6 characters). A 6-character grid places the radius more accurately.
-2. Choose a radius: 100, 250, 500, or 1000 miles.
+2. Choose miles or kilometers, then a radius up to 10500 miles or 17000 kilometers.
 3. Optionally enter your callsign. DX Feeds stay off until a callsign is set.
 
 ## Main window
@@ -20,7 +20,7 @@ BandPulse shows which bands are busiest near you.
 
 ## Settings
 
-- **Station** — grid, callsign, radius, and a band-opening alert.
+- **Station** — grid, callsign, distance unit, radius, and a band-opening alert.
 - **Display** — Dark or Light theme, wanted alerts, and new-country alerts after a log import.
 - **Sources** — PSK Reporter and NOAA are on by default. DX Feeds are optional. Enable Reverse Beacon Network or the NC7J cluster, or add your own host and port, including a local CW Skimmer at `127.0.0.1:7300`. Feeds log in with your callsign and never post spots.
 - **Wanted** — call, state, or country. Matching rows can play the alert sound.

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BandPulse.Geo;
 using BandPulse.Models;
 
 namespace BandPulse.Services;
@@ -19,6 +20,8 @@ public sealed class SettingsStore
             if (settings.DxFeedServers is null || settings.DxFeedServers.Count == 0)
                 settings.DxFeedServers = DxFeedServer.Defaults();
             settings.BlockedContinents ??= [];
+            settings.DistanceUnit = DistanceUnits.Normalize(settings.DistanceUnit);
+            settings.RadiusMiles = DistanceUnits.SnapMiles(settings.RadiusMiles <= 0 ? 250 : settings.RadiusMiles);
             return settings;
         }
         catch
