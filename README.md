@@ -6,6 +6,8 @@
 
 Windows and Linux desktop app that shows which amateur bands are most active near your station right now. Current version: **v0.8**.
 
+**Download:** [BandPulse-Setup.exe](https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases/latest/download/BandPulse-Setup.exe) · [BandPulse.exe](https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases/latest/download/BandPulse.exe) · [BandPulse-HOWTO.pdf](https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases/latest/download/BandPulse-HOWTO.pdf) · [All releases](https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases)
+
 **Operator guide:** [docs/HOWTO.md](docs/HOWTO.md). In the app, click **How-to**. The Windows installer and the Linux build include the guide, and a PDF copy when it has been generated.
 
 BandPulse ranks bands by unique stations heard in your area, using live PSK Reporter spots. The Time control chooses how far back to count activity: 15 min, 30 min, or 60 min. NOAA SWPC solar numbers sit in the header as context. Optional DX Feeds can add CW/RTTY cluster spots without changing the PSK ranking. Double-click a spot to open in-app QRZ details when a QRZ login is saved, or the QRZ page in the default browser when it is not. In-app details need a QRZ XML subscription.
@@ -57,8 +59,14 @@ On Windows, BandPulse can check GitHub Releases at startup (Settings → About h
 The updater expects the release workflow to attach:
 
 - `BandPulse-<version>-Setup.exe`
+- `BandPulse-Setup.exe`
+- `BandPulse-<version>.exe`
+- `BandPulse.exe`
+- `BandPulse-HOWTO.pdf`
 - `BandPulse-<version>-linux-x64.tar.gz`
 - `SHA256SUMS.txt` with GNU `sha256sum` lines (`<64 hex>  <filename>`)
+
+The updater installs from a Setup file. The standalone `BandPulse.exe` is a separate download and is not used for updates.
 
 GitHub also publishes each asset digest as `sha256:<64 hex>`, which the updater prefers.
 

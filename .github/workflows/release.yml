@@ -28,6 +28,8 @@ jobs:
         run: .\scripts\build-howto-pdf.ps1
       - name: Publish Windows
         run: dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish/win-x64
+      - name: Publish standalone Windows exe
+        run: dotnet publish src/BandPulse.App/BandPulse.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -o artifacts/publish/win-x64-single
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
       - name: Build installer
@@ -38,11 +40,21 @@ jobs:
           & $iscc "/DMyAppVersion=$env:VERSION" installer\BandPulse.iss
           $setup = "artifacts\installer\BandPulse-$env:VERSION-Setup.exe"
           if (-not (Test-Path $setup)) { throw "Expected installer $setup" }
+      - name: Stage Windows release assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts/release | Out-Null
+          Copy-Item "artifacts/installer/BandPulse-$env:VERSION-Setup.exe" "artifacts/release/BandPulse-$env:VERSION-Setup.exe"
+          Copy-Item "artifacts/installer/BandPulse-$env:VERSION-Setup.exe" "artifacts/release/BandPulse-Setup.exe"
+          Copy-Item "artifacts/publish/win-x64-single/BandPulse.exe" "artifacts/release/BandPulse-$env:VERSION.exe"
+          Copy-Item "artifacts/publish/win-x64-single/BandPulse.exe" "artifacts/release/BandPulse.exe"
+          if (-not (Test-Path "docs/BandPulse-HOWTO.pdf")) { throw "Expected docs/BandPulse-HOWTO.pdf" }
+          Copy-Item "docs/BandPulse-HOWTO.pdf" "artifacts/release/BandPulse-HOWTO.pdf"
       - name: Upload Windows assets
         uses: actions/upload-artifact@v4
         with:
           name: windows-release
-          path: artifacts/installer/BandPulse-${{ env.VERSION }}-Setup.exe
+          path: artifacts/release/*
 
   linux:
     runs-on: ubuntu-latest
@@ -74,6 +86,13 @@ jobs:
     needs: [windows, linux]
     runs-on: ubuntu-latest
     steps:
+      - name: Version from tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          version="${version#V}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then version="${version}.0"; fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Tag must be vMAJOR.MINOR or vMAJOR.MINOR.PATCH"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
           name: windows-release
@@ -88,15 +107,29 @@ jobs:
           version="${version#V}"
           if [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]]; then version="${version}.0"; fi
           cd dist
-          sha256sum BandPulse-*-Setup.exe BandPulse-*-linux-x64.tar.gz > SHA256SUMS.txt
+          sha256sum \
+            "BandPulse-${version}-Setup.exe" \
+            BandPulse-Setup.exe \
+            "BandPulse-${version}.exe" \
+            BandPulse.exe \
+            "BandPulse-${version}-linux-x64.tar.gz" \
+            BandPulse-HOWTO.pdf > SHA256SUMS.txt
           cat SHA256SUMS.txt
           test -f "BandPulse-${version}-Setup.exe"
+          test -f BandPulse-Setup.exe
+          test -f "BandPulse-${version}.exe"
+          test -f BandPulse.exe
           test -f "BandPulse-${version}-linux-x64.tar.gz"
+          test -f BandPulse-HOWTO.pdf
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/BandPulse-*-Setup.exe
-            dist/BandPulse-*-linux-x64.tar.gz
+            dist/BandPulse-${{ env.VERSION }}-Setup.exe
+            dist/BandPulse-Setup.exe
+            dist/BandPulse-${{ env.VERSION }}.exe
+            dist/BandPulse.exe
+            dist/BandPulse-${{ env.VERSION }}-linux-x64.tar.gz
+            dist/BandPulse-HOWTO.pdf
             dist/SHA256SUMS.txt
           generate_release_notes: true
