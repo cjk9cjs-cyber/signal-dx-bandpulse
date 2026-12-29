@@ -4,7 +4,7 @@
   <img src="docs/BandPulse.png" width="128" height="128" alt="Signal DX BandPulse logo"/>
 </p>
 
-Windows and Linux desktop app that shows which amateur bands are most active near your station right now. Current version: **v0.5**.
+Windows and Linux desktop app that shows which amateur bands are most active near your station right now. Current version: **v0.8**.
 
 **Operator guide:** [docs/HOWTO.md](docs/HOWTO.md). In the app, click **How-to**. The Windows installer and the Linux build include the guide, and a PDF copy when it has been generated.
 

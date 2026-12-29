@@ -9,6 +9,7 @@ publish/
 *.log
 .idea/
 *.DotSettings.user
+.tools/
 settings.json
 wanted.json
 spots-cache.json

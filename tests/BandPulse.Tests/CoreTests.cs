@@ -29,7 +29,7 @@ public class CoreTests
     public void SquaresCovering_includes_home_square()
     {
         var squares = Maidenhead.SquaresCovering("EM48ab", 100);
-        Assert.Contains("EN52", squares);
+        Assert.Contains("EM48", squares);
         Assert.True(squares.Count >= 4);
     }
 

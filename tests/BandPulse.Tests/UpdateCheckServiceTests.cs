@@ -11,6 +11,8 @@ public sealed class UpdateCheckServiceTests
     [InlineData("v1.2.0", 1, 2, 0)]
     [InlineData("0.5.0", 0, 5, 0)]
     [InlineData("v0.5", 0, 5, 0)]
+    [InlineData("v0.8", 0, 8, 0)]
+    [InlineData("0.8.0", 0, 8, 0)]
     [InlineData("v1.2.0-rc1+abc123", 1, 2, 0)]
     [InlineData("1.3", 1, 3, 0)]
     public void TryParseVersion_ParsesValidTags(string raw, int major, int minor, int build)
@@ -133,6 +135,39 @@ public sealed class UpdateCheckServiceTests
         var older = UpdateCheckService.ParseReleaseJson(json, new Version(1, 0, 1));
         Assert.True(older.Ok);
         Assert.False(older.UpdateAvailable);
+    }
+
+    [Fact]
+    public void Tag_v0_8_is_the_same_release_as_0_8_0()
+    {
+        Assert.True(UpdateCheckService.TryParseVersion("v0.8", out var tag));
+        Assert.True(UpdateCheckService.TryParseVersion("0.8.0", out var stored));
+        Assert.Equal(stored, tag);
+        Assert.Equal("0.8.0", UpdateCheckService.FormatVersion(tag));
+        Assert.Equal("BandPulse-0.8.0-Setup.exe", UpdateCheckService.ExpectedSetupFileName(tag));
+
+        const string json = """
+        {
+          "tag_name": "v0.8",
+          "name": "Signal DX BandPulse v0.8",
+          "body": "",
+          "html_url": "https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases/tag/v0.8",
+          "draft": false,
+          "assets": [
+            {
+              "name": "BandPulse-0.8.0-Setup.exe",
+              "browser_download_url": "https://example.invalid/BandPulse-0.8.0-Setup.exe",
+              "size": 10,
+              "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+          ]
+        }
+        """;
+
+        var same = UpdateCheckService.ParseReleaseJson(json, stored);
+        Assert.True(same.Ok);
+        Assert.False(same.UpdateAvailable);
+        Assert.Equal("BandPulse-0.8.0-Setup.exe", same.Release!.InstallerFileName);
     }
 
     [Fact]

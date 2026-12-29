@@ -6,9 +6,9 @@ In the app, click **How-to** on the toolbar. That opens this guide. A PDF copy i
 
 ## Install
 
-**Windows.** Run `BandPulse-0.5.0-Setup.exe` if you have the installer. You can also run `BandPulse.exe` from the published folder. BandPulse does not need a separate .NET install when you use the published build.
+**Windows.** Run `BandPulse-0.8.0-Setup.exe` if you have the installer. You can also run `BandPulse.exe` from the published folder. BandPulse does not need a separate .NET install when you use the published build.
 
-**Linux.** Unpack `BandPulse-0.5.0-linux-x64.tar.gz` and run `./BandPulse`. The how-to guide is in the `Docs` folder next to the program.
+**Linux.** Unpack `BandPulse-0.8.0-linux-x64.tar.gz` and run `./BandPulse`. The how-to guide is in the `Docs` folder next to the program.
 
 Your settings, wanted list, spot cache, and imported log stay in the local application-data folder `SignalDxBandPulse`. On Windows that is under `%LocalAppData%`. Uninstalling the program does not have to erase that folder.
 
@@ -209,7 +209,7 @@ PSK Reporter reconnects on its own. The HTTP query used for a quick start runs a
 
 ## Troubleshooting
 
-**The first-run window keeps asking for a grid.** Enter a 4- or 6-character Maidenhead grid, such as `EN52` or `EM48ab`. Letters I and beyond, and digits outside the Maidenhead pattern, are rejected.
+**The first-run window keeps asking for a grid.** Enter a 4- or 6-character Maidenhead grid, such as `EM48` or `EM48ab`. Letters I and beyond, and digits outside the Maidenhead pattern, are rejected.
 
 **No bands appear.** Confirm the grid, click Apply, and wait for spots. A short radius and **Heard in my area** can be quiet if few receivers near you are reporting. Try **Both**, a longer time range, or a larger radius.
 

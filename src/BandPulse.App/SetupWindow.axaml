@@ -14,7 +14,7 @@
     <TextBlock Text="Where are you operating?" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}"/>
     <TextBlock Text="BandPulse ranks bands from spots near your Maidenhead grid." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
     <TextBlock Text="Home grid"/>
-    <TextBox x:Name="GridBox" Watermark="EN52"/>
+    <TextBox x:Name="GridBox" Watermark="EM48"/>
     <TextBlock Text="Callsign (optional)"/>
     <TextBox x:Name="CallBox"/>
     <TextBlock Text="Distance unit"/>
