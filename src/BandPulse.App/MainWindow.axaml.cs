@@ -1241,18 +1241,19 @@ public partial class MainWindow : Window
     {
         if (detail is null || detail.Count == 0)
         {
-            DirectionCompass.Directions = [];
-            CountryList.ItemsSource = null;
-            ModeList.ItemsSource = null;
-            ContinentSummary.Text = "";
+            BreakdownText.Text = "";
             return;
         }
 
-        var breakdown = BandBreakdown.From(detail, topCountries: 4);
-        DirectionCompass.Directions = breakdown.Directions;
-        CountryList.ItemsSource = breakdown.Countries;
-        ModeList.ItemsSource = breakdown.Modes.Take(4).ToList();
-        ContinentSummary.Text = string.Join("   ", breakdown.Continents.Select(c => $"{c.Name} {c.Count}"));
+        var continents = detail.GroupBy(s => s.Continent ?? "?")
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key}: {g.Count()}");
+        var dirs = detail.Where(s => s.BearingDegrees is not null)
+            .GroupBy(s => Maidenhead.CompassPoint(s.BearingDegrees!.Value))
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key}: {g.Count()}");
+        string breakdown = "Continents\n" + string.Join("\n", continents) + "\n\nDirections\n" + string.Join("\n", dirs);
+        if (BreakdownText.Text != breakdown) BreakdownText.Text = breakdown;
     }
 
     void DetailsToggle_OnClick(object? sender, RoutedEventArgs e)

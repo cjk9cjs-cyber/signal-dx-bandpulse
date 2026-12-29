@@ -105,7 +105,7 @@ Double-click a spot to look up the call. With a QRZ login saved, BandPulse shows
 
 ## Where signals come from
 
-The panel on the right summarizes the selected band: continent counts, a small compass, the top countries heard, and the mode mix. It uses the same spots as the table. On a wide window the panel starts open. On a smaller window it starts closed so the spots table keeps the width. Click **Details** to show or hide it. Drag the splitter to make an open panel a little wider or narrower. The last spots-table column stretches to fill any leftover width.
+The panel on the right lists continent counts and direction counts for the selected band. It uses the same spots as the table. On a wide window the panel starts open. On a smaller window it starts closed so the spots table keeps the width. Click **Details** to show or hide it. Drag the splitter to make an open panel a little wider or narrower. The last spots-table column stretches to fill any leftover width.
 
 ## DX Feeds
 

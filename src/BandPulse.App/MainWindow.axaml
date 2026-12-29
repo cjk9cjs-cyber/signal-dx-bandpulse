@@ -1,6 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:BandPulse"
         x:Class="BandPulse.MainWindow"
         Title="Signal DX BandPulse"
         Icon="/Assets/BandPulse.ico"
@@ -118,37 +117,9 @@
         <GridSplitter x:Name="BreakdownSplitter" Grid.Column="1" Width="4" Background="{DynamicResource BorderBrush}" ResizeDirection="Columns" ToolTip.Tip="Drag to resize the breakdown panel"/>
         <Border x:Name="BreakdownPanel" Grid.Column="2" Background="{DynamicResource PanelBrush}" Padding="8" MinWidth="180" MaxWidth="300">
           <DockPanel>
-            <TextBlock DockPanel.Dock="Top" Text="WHERE SIGNALS COME FROM" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
-            <TextBlock x:Name="ContinentSummary" DockPanel.Dock="Top" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" Margin="0,0,0,6" FontSize="12"/>
+            <TextBlock DockPanel.Dock="Top" Text="WHERE SIGNALS COME FROM" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
             <ScrollViewer>
-              <StackPanel Spacing="6">
-                <local:CompassRose x:Name="DirectionCompass" HorizontalAlignment="Center" Width="96" Height="96"/>
-                <TextBlock Text="Top countries" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
-                <ItemsControl x:Name="CountryList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Grid ColumnDefinitions="*,Auto" Margin="0,0">
-                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12"/>
-                        <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource AccentBrush}" Margin="8,0,0,0" FontSize="12"/>
-                      </Grid>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                <TextBlock Text="Mode mix" FontWeight="SemiBold" Foreground="{DynamicResource MutedBrush}"/>
-                <ItemsControl x:Name="ModeList">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <StackPanel Margin="0,0,0,2">
-                        <Grid ColumnDefinitions="*,Auto">
-                          <TextBlock Text="{Binding Name}" FontSize="12"/>
-                          <TextBlock Grid.Column="1" Text="{Binding Count}" Foreground="{DynamicResource AccentBrush}" FontSize="12"/>
-                        </Grid>
-                        <ProgressBar Minimum="0" Maximum="1" Value="{Binding Fraction}" Height="5" Foreground="{DynamicResource AccentBrush}"/>
-                      </StackPanel>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
+              <TextBlock x:Name="BreakdownText" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"/>
             </ScrollViewer>
           </DockPanel>
         </Border>
