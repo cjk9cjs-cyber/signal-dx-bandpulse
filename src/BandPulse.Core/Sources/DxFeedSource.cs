@@ -78,11 +78,12 @@ public sealed class DxFeedSource : ISpotSource
 
     async Task ListenAsync(DxFeedServer server, string call, CancellationToken ct)
     {
-        using var client = new TcpClient();
-        await client.ConnectAsync(server.Host, server.Port, ct).ConfigureAwait(false);
+        using var session = await DxFeedConnect.OpenAsync(server.Host, server.Port, ct).ConfigureAwait(false);
+        var client = session.Client;
         using var stream = client.GetStream();
         using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, leaveOpen: true);
         await using var writer = new StreamWriter(stream, Encoding.ASCII, 1024, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+        var prefetch = new Queue<char>(session.Prefetch.Select(b => (char)b));
 
         bool sentLogin = false;
         bool loggedIn = false;
@@ -99,7 +100,7 @@ public sealed class DxFeedSource : ISpotSource
         Task<int>? pendingChar = null;
         while (!loggedIn && !ct.IsCancellationRequested)
         {
-            pendingChar ??= reader.ReadAsync(one, 0, 1);
+            pendingChar ??= ReadCharAsync(reader, prefetch, one);
             var finishedPrompt = await Task.WhenAny(pendingChar, Task.Delay(500, ct)).ConfigureAwait(false);
             if (finishedPrompt == pendingChar)
             {
@@ -153,7 +154,7 @@ public sealed class DxFeedSource : ISpotSource
         var lineBuf = new System.Text.StringBuilder();
         while (!ct.IsCancellationRequested)
         {
-            pendingChar ??= reader.ReadAsync(one, 0, 1);
+            pendingChar ??= ReadCharAsync(reader, prefetch, one);
             var finished = await Task.WhenAny(pendingChar, Task.Delay(TimeSpan.FromSeconds(45), ct)).ConfigureAwait(false);
             if (finished != pendingChar)
             {
@@ -208,6 +209,16 @@ public sealed class DxFeedSource : ISpotSource
             if (_spots == 1 || _spots % 25 == 0)
                 Report(SourceState.Live, Summary());
         }
+    }
+
+    static Task<int> ReadCharAsync(StreamReader reader, Queue<char> prefetch, char[] one)
+    {
+        if (prefetch.Count > 0)
+        {
+            one[0] = prefetch.Dequeue();
+            return Task.FromResult(1);
+        }
+        return reader.ReadAsync(one, 0, 1);
     }
 
     void SetServer(string name, string state)
