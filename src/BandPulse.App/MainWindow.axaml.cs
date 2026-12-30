@@ -108,14 +108,12 @@ public partial class MainWindow : Window
                 ApplyLiveLayout(ClientSize.Width, ClientSize.Height);
             }
         };
+        Closing += (_, _) => SaveBeforeClose();
         Closed += async (_, _) =>
         {
             _uiRefresh.Stop();
             _conditionsRefresh.Stop();
             _clock.Stop();
-            FlushSpotColumns();
-            FlushWindowPlacement();
-            FlushBreakdownPanelWidth();
             await _engine.DisposeAsync();
         };
         _engine.Changed += () => Dispatcher.UIThread.Post(() =>
@@ -819,7 +817,7 @@ public partial class MainWindow : Window
             _columnKeys.TryGetValue(resized, out string? resizedKey) &&
             resized.Width.IsAbsolute)
         {
-            _columnBaseWidths[resizedKey] = resized.Width.Value;
+            _columnBaseWidths[resizedKey] = SafeColumnWidth(resizedKey, resized.Width.Value);
         }
         QueueSaveSpotColumns();
         StretchLastSpotColumn();
@@ -835,9 +833,10 @@ public partial class MainWindow : Window
             {
                 var column = ColumnFor(setting.Key);
                 if (column is null) continue;
-                column.Width = new DataGridLength(setting.Width);
+                double width = SafeColumnWidth(setting.Key, setting.Width);
+                column.Width = new DataGridLength(width);
                 column.IsVisible = setting.Visible;
-                _columnBaseWidths[setting.Key] = setting.Width;
+                _columnBaseWidths[setting.Key] = width;
             }
             foreach (var setting in layout)
             {
@@ -1028,9 +1027,30 @@ public partial class MainWindow : Window
 
     double CurrentScale()
     {
-        var screen = Screens?.ScreenFromWindow(this) ?? Screens?.Primary;
-        double scale = screen?.Scaling ?? 1;
-        return scale <= 0 ? 1 : scale;
+        try
+        {
+            var screen = Screens?.ScreenFromWindow(this) ?? Screens?.Primary;
+            double scale = screen?.Scaling ?? 1;
+            return scale <= 0 || double.IsNaN(scale) ? 1 : scale;
+        }
+        catch (ObjectDisposedException)
+        {
+            return 1;
+        }
+    }
+
+    void SaveBeforeClose()
+    {
+        try
+        {
+            FlushSpotColumns();
+            FlushWindowPlacement();
+            FlushBreakdownPanelWidth();
+        }
+        catch (Exception ex)
+        {
+            CrashLog.Write(ex, "SaveBeforeClose");
+        }
     }
 
     static ScreenRect ToRect(PixelRect rect) => new(rect.X, rect.Y, rect.Width, rect.Height);
@@ -1060,9 +1080,9 @@ public partial class MainWindow : Window
         foreach (var column in SpotGrid.Columns)
         {
             if (!_columnKeys.TryGetValue(column, out string? key)) continue;
-            double width = _columnBaseWidths.TryGetValue(key, out double baseWidth)
+            double width = SafeColumnWidth(key, _columnBaseWidths.TryGetValue(key, out double baseWidth)
                 ? baseWidth
-                : column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth;
+                : column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth);
             bool visible = column.IsVisible;
             if (key == "Log" && !_engine.Log.HasLog)
                 visible = _engine.Settings.LogColumnVisible ?? true;
@@ -1347,6 +1367,13 @@ public partial class MainWindow : Window
         _engine.SaveSettings();
     }
 
+    static double SafeColumnWidth(string key, double width)
+    {
+        if (double.IsNaN(width) || double.IsInfinity(width) || width < SpotColumnLayout.MinWidth)
+            return SpotColumnLayout.DefaultWidth(key);
+        return Math.Min(width, SpotColumnLayout.MaxWidth);
+    }
+
     void StretchLastSpotColumn()
     {
         if (SpotGrid.Bounds.Width < 40) return;
@@ -1362,19 +1389,22 @@ public partial class MainWindow : Window
             foreach (var column in visible)
             {
                 if (!_columnKeys.TryGetValue(column, out string? key)) continue;
-                double baseWidth = _columnBaseWidths.TryGetValue(key, out double saved)
+                double baseWidth = SafeColumnWidth(key, _columnBaseWidths.TryGetValue(key, out double saved)
                     ? saved
-                    : column.Width.IsAbsolute ? column.Width.Value : SpotColumnLayout.DefaultWidth(key);
+                    : column.Width.IsAbsolute ? column.Width.Value : SpotColumnLayout.DefaultWidth(key));
                 column.Width = new DataGridLength(baseWidth);
             }
 
             var last = visible[^1];
             if (!_columnKeys.TryGetValue(last, out string? lastKey)) return;
-            double lastBase = _columnBaseWidths.TryGetValue(lastKey, out double savedLast)
+            double lastBase = SafeColumnWidth(lastKey, _columnBaseWidths.TryGetValue(lastKey, out double savedLast)
                 ? savedLast
-                : last.Width.IsAbsolute ? last.Width.Value : SpotColumnLayout.DefaultWidth(lastKey);
-            last.MinWidth = Math.Max(SpotColumnLayout.MinWidth, lastBase);
-            last.Width = new DataGridLength(1, DataGridLengthUnitType.Star);
+                : last.Width.IsAbsolute ? last.Width.Value : SpotColumnLayout.DefaultWidth(lastKey));
+            double otherWidth = visible.Take(visible.Count - 1).Sum(column =>
+                column.Width.IsAbsolute ? column.Width.Value : column.ActualWidth);
+            double stretched = SpotColumnLayout.StretchedWidth(lastBase, otherWidth, SpotGrid.Bounds.Width);
+            last.MinWidth = SpotColumnLayout.MinWidth;
+            last.Width = new DataGridLength(SafeColumnWidth(lastKey, stretched));
         }
         finally
         {

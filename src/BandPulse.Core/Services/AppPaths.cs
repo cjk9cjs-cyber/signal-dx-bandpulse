@@ -22,4 +22,5 @@ public static class AppPaths
     public static string SpotCacheFile => Path.Combine(DataDirectory, "spots-cache.json");
     public static string LogFile => Path.Combine(DataDirectory, "imported-log.json");
     public static string SolarCacheFile => Path.Combine(DataDirectory, "solar-cache.json");
+    public static string CrashLogFile => Path.Combine(DataDirectory, "crash.log");
 }

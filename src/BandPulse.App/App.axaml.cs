@@ -1,6 +1,8 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Threading;
 using BandPulse.Services;
 
 namespace BandPulse;
@@ -9,7 +11,38 @@ public partial class App : Application
 {
     static readonly TimeSpan SplashMinimumDuration = TimeSpan.FromSeconds(5);
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Dispatcher.UIThread.UnhandledException += OnUiException;
+    }
+
+    static void OnUiException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        CrashLog.Write(e.Exception, "UI");
+        e.Handled = true;
+        try
+        {
+            var dialog = new Window
+            {
+                Title = "Signal DX BandPulse",
+                Width = 460,
+                Height = 220,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                Content = new TextBlock
+                {
+                    Text = "BandPulse hit an error and kept running. Details were saved to crash.log in the BandPulse data folder.\n\n" + e.Exception.Message,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                    Margin = new Thickness(16)
+                }
+            };
+            dialog.Show();
+        }
+        catch
+        {
+            // The log is already written.
+        }
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

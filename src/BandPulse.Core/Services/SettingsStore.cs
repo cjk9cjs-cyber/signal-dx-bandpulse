@@ -13,38 +13,64 @@ public sealed class SettingsStore
 
     public AppSettings Load()
     {
-        if (!File.Exists(_path)) return new AppSettings();
-        try
-        {
-            var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_path)) ?? new AppSettings();
-            if (settings.DxFeedServers is null || settings.DxFeedServers.Count == 0)
-                settings.DxFeedServers = DxFeedServer.Defaults();
-            settings.BlockedContinents ??= [];
-            settings.SpotColumns ??= [];
-            settings.QrzUsername ??= "";
-            settings.DistanceUnit = DistanceUnits.Normalize(settings.DistanceUnit);
-            settings.RadiusMiles = DistanceUnits.SnapMiles(settings.RadiusMiles <= 0 ? 250 : settings.RadiusMiles);
-            MigrateDxServers(settings);
-            WidenLegacyFlagColumn(settings);
-            return settings;
-        }
-        catch
-        {
-            return new AppSettings();
-        }
+        if (TryRead(_path, out var settings) || TryRead(BackupPath, out settings))
+            return Normalize(settings!);
+        return new AppSettings();
     }
 
     public void Save(AppSettings settings)
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(settings, JsonOptions));
+            string? dir = Path.GetDirectoryName(_path);
+            if (!string.IsNullOrWhiteSpace(dir))
+                Directory.CreateDirectory(dir);
+
+            string json = JsonSerializer.Serialize(settings, JsonOptions);
+            string tempPath = _path + ".tmp";
+            File.WriteAllText(tempPath, json);
+
+            if (File.Exists(_path) && TryRead(_path, out _))
+                File.Copy(_path, BackupPath, overwrite: true);
+
+            File.Copy(tempPath, _path, overwrite: true);
+            File.Delete(tempPath);
         }
         catch
         {
             // Settings I/O must never take down the UI.
         }
+    }
+
+    string BackupPath => _path + ".bak";
+
+    static bool TryRead(string path, out AppSettings? settings)
+    {
+        settings = null;
+        if (!File.Exists(path)) return false;
+        try
+        {
+            settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path));
+            return settings is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    static AppSettings Normalize(AppSettings settings)
+    {
+        if (settings.DxFeedServers is null || settings.DxFeedServers.Count == 0)
+            settings.DxFeedServers = DxFeedServer.Defaults();
+        settings.BlockedContinents ??= [];
+        settings.SpotColumns ??= [];
+        settings.QrzUsername ??= "";
+        settings.DistanceUnit = DistanceUnits.Normalize(settings.DistanceUnit);
+        settings.RadiusMiles = DistanceUnits.SnapMiles(settings.RadiusMiles <= 0 ? 250 : settings.RadiusMiles);
+        MigrateDxServers(settings);
+        WidenLegacyFlagColumn(settings);
+        return settings;
     }
 
     /// <summary>
