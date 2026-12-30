@@ -61,6 +61,10 @@ public partial class MainWindow : Window
     string? _statusNote;
     DateTime _statusNoteUntil;
     readonly Dictionary<DataGridColumn, string> _columnKeys = [];
+    readonly TaskCompletionSource _startupReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public event Action<string, double>? StartupStatus;
+    public Task StartupReady => _startupReady.Task;
 
     public MainWindow()
     {
@@ -179,21 +183,41 @@ public partial class MainWindow : Window
 
     async Task StartAsync()
     {
-        await _engine.StartAsync();
-        ApplySavedWindowPlacement();
-        LoadControls();
-        ApplySpotColumns(_engine.Settings.SpotColumns);
-        ApplyLogColumnVisibility();
-        ApplyLiveLayout(ClientSize.Width, ClientSize.Height);
-        StretchLastSpotColumn();
+        try
+        {
+            await _engine.StartAsync(text => ReportStartup(text, text switch
+            {
+                "Loading settings..." => 0.45,
+                "Loading cached spots..." => 0.6,
+                "Connecting to sources..." => 0.8,
+                _ => 0.7
+            }));
+            ApplySavedWindowPlacement();
+            LoadControls();
+            ApplySpotColumns(_engine.Settings.SpotColumns);
+            ApplyLogColumnVisibility();
+            ApplyLiveLayout(ClientSize.Width, ClientSize.Height);
+            StretchLastSpotColumn();
+            _ready = true;
+            _uiDirty = false;
+            RequestRefresh();
+            ReportStartup("Ready", 1);
+            if (_engine.Settings.CheckForUpdatesOnStartup)
+                _ = CheckForUpdatesAfterStartupDelayAsync();
+        }
+        finally
+        {
+            _startupReady.TrySetResult();
+        }
+    }
+
+    public async Task PromptForGridIfNeededAsync()
+    {
         if (!Maidenhead.IsValid(_engine.Settings.MyGrid))
             await PromptGridAsync();
-        _ready = true;
-        _uiDirty = false;
-        RequestRefresh();
-        if (_engine.Settings.CheckForUpdatesOnStartup)
-            _ = CheckForUpdatesAfterStartupDelayAsync();
     }
+
+    void ReportStartup(string text, double progress) => StartupStatus?.Invoke(text, progress);
 
     async Task CheckForUpdatesAfterStartupDelayAsync()
     {

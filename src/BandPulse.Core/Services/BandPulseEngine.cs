@@ -72,9 +72,11 @@ public sealed class BandPulseEngine : IAsyncDisposable
         get { lock (_gate) return _status.Values.ToList(); }
     }
 
-    public async Task StartAsync()
+    public async Task StartAsync(Action<string>? status = null)
     {
+        status?.Invoke("Loading settings...");
         Settings = _settingsStore.Load();
+        status?.Invoke("Loading cached spots...");
         lock (_gate)
         {
             _spots.Clear();
@@ -85,6 +87,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
             }
         }
         LoadState = _spots.Count > 0 ? "Loaded cached spots" : "Waiting for spots";
+        status?.Invoke("Connecting to sources...");
         await RestartSourcesAsync().ConfigureAwait(false);
         StartQrzGridLoop();
         QueueMissingDxGrids();
