@@ -1,7 +1,7 @@
 #define MyAppName "Signal DX BandPulse"
 #define MyAppExeName "BandPulse.exe"
 #ifndef MyAppVersion
-#define MyAppVersion "0.8.0"
+#define MyAppVersion "0.8.1"
 #endif
 #ifndef PublishDir
 #define PublishDir "..\artifacts\publish\win-x64"

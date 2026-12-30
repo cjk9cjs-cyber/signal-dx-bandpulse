@@ -171,6 +171,53 @@ public sealed class UpdateCheckServiceTests
     }
 
     [Fact]
+    public void Version_0_8_0_sees_v0_8_1_and_selects_setup()
+    {
+        const string json = """
+        {
+          "tag_name": "v0.8.1",
+          "name": "Signal DX BandPulse v0.8.1",
+          "body": "",
+          "html_url": "https://github.com/cjk9cjs-cyber/signal-dx-bandpulse/releases/tag/v0.8.1",
+          "draft": false,
+          "assets": [
+            {
+              "name": "BandPulse.exe",
+              "browser_download_url": "https://example.invalid/BandPulse.exe",
+              "size": 20,
+              "digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+            },
+            {
+              "name": "BandPulse-0.8.1.exe",
+              "browser_download_url": "https://example.invalid/BandPulse-0.8.1.exe",
+              "size": 20,
+              "digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+            },
+            {
+              "name": "BandPulse-Setup.exe",
+              "browser_download_url": "https://example.invalid/BandPulse-Setup.exe",
+              "size": 10,
+              "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "name": "BandPulse-0.8.1-Setup.exe",
+              "browser_download_url": "https://example.invalid/BandPulse-0.8.1-Setup.exe",
+              "size": 10,
+              "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          ]
+        }
+        """;
+
+        var result = UpdateCheckService.ParseReleaseJson(json, new Version(0, 8, 0));
+        Assert.True(result.Ok);
+        Assert.True(result.UpdateAvailable);
+        Assert.Equal(new Version(0, 8, 1), result.Release!.Version);
+        Assert.Contains("Setup", result.Release.InstallerFileName, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("BandPulse.exe", result.Release.InstallerFileName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void ParseReleaseJson_IgnoresDraftRelease()
     {
         const string json = """
