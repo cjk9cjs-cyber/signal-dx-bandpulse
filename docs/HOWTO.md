@@ -6,9 +6,9 @@ In the app, click **How-to** on the toolbar. That opens this guide. A PDF copy i
 
 ## Install
 
-**Windows.** Run `BandPulse-1.0.0-Setup.exe` if you have the installer. You can also run `BandPulse.exe` from the published folder. BandPulse does not need a separate .NET install when you use the published build.
+**Windows.** Run `BandPulse-1.0.1-Setup.exe` if you have the installer. You can also run `BandPulse.exe` from the published folder. BandPulse does not need a separate .NET install when you use the published build.
 
-**Linux.** Unpack `BandPulse-1.0.0-linux-x64.tar.gz` and run `./BandPulse`. The how-to guide is in the `Docs` folder next to the program.
+**Linux.** Unpack `BandPulse-1.0.1-linux-x64.tar.gz` and run `./BandPulse`. The how-to guide is in the `Docs` folder next to the program.
 
 Your settings, wanted list, spot cache, and imported log stay in the local application-data folder `SignalDxBandPulse`. On Windows that is under `%LocalAppData%`. Uninstalling the program does not have to erase that folder.
 
