@@ -29,6 +29,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
     DateTime _lastCacheSave = DateTime.MinValue;
     DateTime _lastTrimUtc = DateTime.MinValue;
     int _cacheSaveBusy;
+    int _changedPending;
     string? _bandAlertKey;
     DateTime? _liveCoverageStartUtc;
     readonly Dictionary<string, EnrichedSpot> _enriched = new(StringComparer.OrdinalIgnoreCase);
@@ -39,7 +40,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
     public BandPulseEngine()
     {
         _psk = new PskReporterSource(_settingsStore);
-        _psk.SpotReceived += OnSpot;
+        _psk.SpotsReceived += OnSpots;
         _dx.SpotReceived += OnSpot;
         _psk.StatusChanged += OnStatus;
         _dx.StatusChanged += OnStatus;
@@ -118,50 +119,82 @@ public sealed class BandPulseEngine : IAsyncDisposable
         await _dx.StartAsync(Settings, _cts.Token).ConfigureAwait(false);
     }
 
-    void OnSpot(Spot spot)
+    void OnSpot(Spot spot) => OnSpots([spot]);
+
+    void OnSpots(IReadOnlyList<Spot> spots)
     {
+        if (spots.Count == 0) return;
+
         lock (_gate)
         {
-            if (spot.Source == SpotSourceKind.DxFeed)
-            {
-                string key = $"dxdedup:{spot.SenderCall}:{spot.Band}:{spot.Mode}";
-                if (_spots.TryGetValue(key, out var existing) && spot.Utc < existing.Utc)
-                    return;
-                if (_spots.TryGetValue(key, out existing) &&
-                    spot.Utc == existing.Utc &&
-                    string.Equals(spot.ReceiverCall, existing.ReceiverCall, StringComparison.OrdinalIgnoreCase) &&
-                    spot.FrequencyHz == existing.FrequencyHz)
-                    return;
-                spot.Id = key;
-                foreach (string stale in _spots.Values
-                    .Where(s => s.Source == SpotSourceKind.DxFeed
-                        && s.Id != key
-                        && s.SourceName.Equals(spot.SourceName, StringComparison.OrdinalIgnoreCase)
-                        && s.SenderCall.Equals(spot.SenderCall, StringComparison.OrdinalIgnoreCase)
-                        && s.Band.Equals(spot.Band, StringComparison.OrdinalIgnoreCase))
-                    .Select(s => s.Id)
-                    .ToList())
-                {
-                    _spots.Remove(stale);
-                    _enriched.Remove(stale);
-                }
-            }
-            _spots[spot.Id] = spot;
-            _enriched.Remove(spot.Id);
+            foreach (var spot in spots)
+                InsertLocked(spot);
             TrimLocked();
         }
 
-        QueueDxGridFill(spot);
-        QueueCacheSave();
+        foreach (var spot in spots)
+        {
+            QueueDxGridFill(spot);
+            MaybeAlert(spot);
+        }
 
-        if (LoadState != "Live")
-            LoadState = "Live";
-        MaybeAlert(spot);
-        Changed?.Invoke();
+        QueueCacheSave();
+        QueueChanged();
+    }
+
+    void InsertLocked(Spot spot)
+    {
+        if (spot.Source == SpotSourceKind.DxFeed)
+        {
+            string key = $"dxdedup:{spot.SenderCall}:{spot.Band}:{spot.Mode}";
+            if (_spots.TryGetValue(key, out var existing) && spot.Utc < existing.Utc)
+                return;
+            if (_spots.TryGetValue(key, out existing) &&
+                spot.Utc == existing.Utc &&
+                string.Equals(spot.ReceiverCall, existing.ReceiverCall, StringComparison.OrdinalIgnoreCase) &&
+                spot.FrequencyHz == existing.FrequencyHz)
+                return;
+            spot.Id = key;
+            foreach (string stale in _spots.Values
+                .Where(s => s.Source == SpotSourceKind.DxFeed
+                    && s.Id != key
+                    && s.SourceName.Equals(spot.SourceName, StringComparison.OrdinalIgnoreCase)
+                    && s.SenderCall.Equals(spot.SenderCall, StringComparison.OrdinalIgnoreCase)
+                    && s.Band.Equals(spot.Band, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Id)
+                .ToList())
+            {
+                _spots.Remove(stale);
+                _enriched.Remove(stale);
+            }
+        }
+
+        _spots[spot.Id] = spot;
+        _enriched.Remove(spot.Id);
+    }
+
+    void QueueChanged()
+    {
+        if (Interlocked.CompareExchange(ref _changedPending, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(200).ConfigureAwait(false); }
+            catch { /* ignore */ }
+            Interlocked.Exchange(ref _changedPending, 0);
+            Changed?.Invoke();
+        });
     }
 
     void MaybeAlert(Spot spot)
     {
+        bool wanted = Settings.WantedAlertEnabled && _wanted.HasItems;
+        bool country = _matcher.HasLog && Settings.NewCountryAlertEnabled;
+        if (!wanted && !country)
+        {
+            MaybeBandOpenAlert();
+            return;
+        }
+
         var enriched = EnrichOne(spot);
         if (Settings.WantedAlertEnabled && enriched.IsWanted)
             Alert?.Invoke("wanted");
@@ -189,7 +222,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
     void OnStatus(SourceStatus status)
     {
         lock (_gate) _status[status.Id] = status;
-        if (status.Id == "psk" && status.State == SourceState.Live)
+        if (status.Id == "psk" && status.State is SourceState.Live or SourceState.CatchingUp)
             _liveCoverageStartUtc ??= DateTime.UtcNow;
         if (status.Id == "psk" && status.State is SourceState.Reconnecting or SourceState.Off)
             _liveCoverageStartUtc = null;
@@ -201,7 +234,10 @@ public sealed class BandPulseEngine : IAsyncDisposable
     {
         List<SourceStatus> copy;
         lock (_gate) copy = _status.Values.ToList();
-        if (copy.Any(s => s.State == SourceState.Live))
+        var psk = copy.FirstOrDefault(s => s.Id == "psk");
+        if (psk?.State == SourceState.CatchingUp)
+            LoadState = "Catching up";
+        else if (copy.Any(s => s.State == SourceState.Live))
             LoadState = "Live";
         else if (copy.Any(s => s.State == SourceState.Reconnecting))
             LoadState = "Reconnecting";
@@ -280,6 +316,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
         if (key == _enrichKey) return;
         _enrichKey = key;
         _enriched.Clear();
+        GridDistanceCache.Clear();
     }
 
     void TrimLocked()

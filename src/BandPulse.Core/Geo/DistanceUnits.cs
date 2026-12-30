@@ -9,7 +9,6 @@ public static class DistanceUnits
     public const string Kilometers = "km";
     public const double KmPerMile = 1.609344;
     public const int WorldwideMiles = 10500;
-    public const int WholeFeedSquareLimit = 200;
 
     public static readonly int[] MileChoices = [100, 250, 500, 1000, 2500, 5000, 10500];
     public static readonly int[] KilometerChoices = [150, 400, 800, 1600, 4000, 8000, 17000];
@@ -74,5 +73,5 @@ public static class DistanceUnits
     public static string ColumnHeader(string? unit) => Normalize(unit);
 
     public static bool UseWholeFeed(int radiusMiles, int squareCount) =>
-        radiusMiles >= 2500 || squareCount > WholeFeedSquareLimit;
+        radiusMiles >= WorldwideMiles;
 }

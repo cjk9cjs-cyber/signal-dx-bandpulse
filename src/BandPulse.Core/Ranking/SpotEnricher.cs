@@ -23,14 +23,14 @@ public static class SpotEnricher
 
         var (country, state) = StationLocation.FromCallAndGrid(displayCall, displayGrid);
         country ??= "";
-        double? miles = Maidenhead.DistanceMiles(settings.MyGrid, displayGrid);
+        double? miles = GridDistanceCache.DistanceMiles(settings.MyGrid, displayGrid);
         if (miles is null && approximate && PrefixLocation.TryGetLatLon(dx ? spot.ReceiverCall : displayCall, out double lat, out double lon, out _)
             && Maidenhead.TryGetLatLon(settings.MyGrid, out double hLat, out double hLon))
         {
             miles = Maidenhead.GreatCircleMiles(hLat, hLon, lat, lon);
         }
 
-        double? bearing = Maidenhead.BearingDegrees(settings.MyGrid, displayGrid);
+        double? bearing = GridDistanceCache.BearingDegrees(settings.MyGrid, displayGrid);
         if (bearing is null && approximate && PrefixLocation.TryGetLatLon(dx ? spot.ReceiverCall : displayCall, out double blat, out double blon, out _)
             && Maidenhead.TryGetLatLon(settings.MyGrid, out double bhLat, out double bhLon))
         {
@@ -112,10 +112,10 @@ public static class SpotEnricher
 
     static double? DistanceOrApprox(string home, string grid, string call, bool approximate)
     {
-        var miles = Maidenhead.DistanceMiles(home, grid);
+        var miles = GridDistanceCache.DistanceMiles(home, grid);
         if (miles is not null) return miles;
         string? stored = CallGridDatabase.Lookup(call);
-        miles = Maidenhead.DistanceMiles(home, stored);
+        miles = GridDistanceCache.DistanceMiles(home, stored);
         if (miles is not null) return miles;
         if (PrefixLocation.TryGetLatLon(call, out double lat, out double lon, out _)
             && Maidenhead.TryGetLatLon(home, out double hLat, out double hLon))

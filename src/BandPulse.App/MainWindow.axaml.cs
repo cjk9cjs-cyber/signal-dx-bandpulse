@@ -700,6 +700,7 @@ public partial class MainWindow : Window
         return _engine.LoadState switch
         {
             "Connecting" => "Connecting to live sources…",
+            "Catching up" => "Catching up with live spots…",
             "Reconnecting" => "Reconnecting to live sources…",
             "Offline" => "Sources are offline. BandPulse will keep trying.",
             _ => "No spots in this window yet. Ranking fills in as reports arrive."

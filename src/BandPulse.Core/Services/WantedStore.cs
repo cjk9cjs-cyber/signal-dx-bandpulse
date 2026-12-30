@@ -27,6 +27,11 @@ public sealed class WantedStore
         lock (_gate) return _items.Select(Clone).ToList();
     }
 
+    public bool HasItems
+    {
+        get { lock (_gate) return _items.Count > 0; }
+    }
+
     public bool Add(WantedEntry entry)
     {
         string norm = entry.Normalize();

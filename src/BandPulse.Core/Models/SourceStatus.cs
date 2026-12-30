@@ -5,6 +5,7 @@ public enum SourceState
     Off,
     Connecting,
     Live,
+    CatchingUp,
     Reconnecting,
     Offline,
     Error

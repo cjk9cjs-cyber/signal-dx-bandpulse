@@ -58,13 +58,17 @@ public class DistanceTests
     public void Large_radius_uses_whole_feed_and_covers_distant_squares()
     {
         var local = Maidenhead.SquaresCovering("EN52", 250);
+        var wide = Maidenhead.SquaresCovering("EN52", 2500);
         var world = Maidenhead.SquaresCovering("EN52", 10500);
         Assert.Contains("EN52", local);
         Assert.True(world.Count > local.Count);
         Assert.Contains("QF22", world);
+        Assert.True(wide.Count > 200);
         Assert.False(DistanceUnits.UseWholeFeed(250, local.Count));
+        Assert.False(DistanceUnits.UseWholeFeed(1000, 511));
+        Assert.False(DistanceUnits.UseWholeFeed(2500, wide.Count));
+        Assert.False(DistanceUnits.UseWholeFeed(5000, 12549));
         Assert.True(DistanceUnits.UseWholeFeed(10500, world.Count));
-        Assert.True(DistanceUnits.UseWholeFeed(2500, 10));
     }
 
     static EnrichedSpot Enrich(string home, string receiverGrid, int radius)
