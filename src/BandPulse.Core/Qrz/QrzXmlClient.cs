@@ -10,7 +10,7 @@ namespace BandPulse.Qrz;
 /// </summary>
 public sealed class QrzXmlClient
 {
-    public const string Agent = "BandPulse/1.0.1";
+    public const string Agent = "BandPulse/1.0.2";
     static readonly Uri Endpoint = new("https://xmldata.qrz.com/xml/current/");
 
     readonly HttpClient _http;

@@ -21,7 +21,7 @@ public sealed class NoaaSolarSource : ISolarSource
     public NoaaSolarSource(string? cachePath = null)
     {
         _cachePath = cachePath ?? AppPaths.SolarCacheFile;
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SignalDXBandPulse", "1.0"));
+        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SignalDXBandPulse", "1.0.2"));
     }
 
     public string Id => "noaa";

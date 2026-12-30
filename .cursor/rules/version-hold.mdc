@@ -1,10 +1,10 @@
 ---
-description: Keep BandPulse at v1.0.1 until the owner approves a version change
+description: Keep BandPulse at v1.0.2 until the owner approves a version change
 alwaysApply: true
 ---
 
-# Version stays at v1.0.1
+# Version stays at v1.0.2
 
-BandPulse is at **v1.0.1**. The project file stores this as `1.0.1`; the UI displays `v1.0.1`. A release tag `v1.0.1` is the same version as `1.0.1`.
+BandPulse is at **v1.0.2**. The project file stores this as `1.0.2`; the UI displays `v1.0.2`. A release tag `v1.0.2` is the same version as `1.0.2`.
 
-Do not bump the version on later changes. Leave `Version`, `InformationalVersion`, `AppInfo.Version`, and the installer version at 1.0.1 until the owner explicitly approves a new version.
+Do not bump the version on later changes. Leave `Version`, `InformationalVersion`, `AppInfo.Version`, and the installer version at 1.0.2 until the owner explicitly approves a new version.
