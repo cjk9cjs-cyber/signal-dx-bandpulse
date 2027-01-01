@@ -14,6 +14,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
     readonly SpotCache _cache = new();
     readonly LogStore _log = new();
     readonly LogMatcher _matcher = new();
+    readonly AlertMemory _alerts = new();
     readonly Dictionary<string, Spot> _spots = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, SourceStatus> _status = new(StringComparer.OrdinalIgnoreCase);
     readonly object _gate = new();
@@ -88,6 +89,7 @@ public sealed class BandPulseEngine : IAsyncDisposable
             }
         }
         LoadState = _spots.Count > 0 ? "Loaded cached spots" : "Waiting for spots";
+        RememberExistingAlerts();
         status?.Invoke("Connecting to sources...");
         await RestartSourcesAsync().ConfigureAwait(false);
         StartQrzGridLoop();
@@ -125,14 +127,18 @@ public sealed class BandPulseEngine : IAsyncDisposable
     {
         if (spots.Count == 0) return;
 
+        var accepted = new List<Spot>(spots.Count);
         lock (_gate)
         {
             foreach (var spot in spots)
-                InsertLocked(spot);
+            {
+                if (InsertLocked(spot))
+                    accepted.Add(spot);
+            }
             TrimLocked();
         }
 
-        foreach (var spot in spots)
+        foreach (var spot in accepted)
         {
             QueueDxGridFill(spot);
             MaybeAlert(spot);
@@ -142,18 +148,18 @@ public sealed class BandPulseEngine : IAsyncDisposable
         QueueChanged();
     }
 
-    void InsertLocked(Spot spot)
+    bool InsertLocked(Spot spot)
     {
         if (spot.Source == SpotSourceKind.DxFeed)
         {
             string key = $"dxdedup:{spot.SenderCall}:{spot.Band}:{spot.Mode}";
             if (_spots.TryGetValue(key, out var existing) && spot.Utc < existing.Utc)
-                return;
+                return false;
             if (_spots.TryGetValue(key, out existing) &&
                 spot.Utc == existing.Utc &&
                 string.Equals(spot.ReceiverCall, existing.ReceiverCall, StringComparison.OrdinalIgnoreCase) &&
                 spot.FrequencyHz == existing.FrequencyHz)
-                return;
+                return false;
             spot.Id = key;
             foreach (string stale in _spots.Values
                 .Where(s => s.Source == SpotSourceKind.DxFeed
@@ -169,8 +175,10 @@ public sealed class BandPulseEngine : IAsyncDisposable
             }
         }
 
+        bool isNew = !_spots.ContainsKey(spot.Id);
         _spots[spot.Id] = spot;
         _enriched.Remove(spot.Id);
+        return isNew;
     }
 
     void QueueChanged()
@@ -196,12 +204,31 @@ public sealed class BandPulseEngine : IAsyncDisposable
         }
 
         var enriched = EnrichOne(spot);
-        if (Settings.WantedAlertEnabled && enriched.IsWanted)
+        if (Settings.WantedAlertEnabled && enriched.IsWanted &&
+            _alerts.TryWanted(spot.SenderCall, spot.Band))
             Alert?.Invoke("wanted");
-        if (_matcher.HasLog && Settings.NewCountryAlertEnabled && enriched.LogMark == "New country")
+        if (_matcher.HasLog && Settings.NewCountryAlertEnabled && enriched.LogMark == "New country" &&
+            _alerts.TryCountry(CountryAlertKey(enriched), spot.Band))
             Alert?.Invoke("country");
         MaybeBandOpenAlert();
     }
+
+    void RememberExistingAlerts()
+    {
+        List<Spot> copy;
+        lock (_gate) copy = _spots.Values.ToList();
+        foreach (var spot in copy)
+        {
+            var enriched = EnrichOne(spot);
+            if (enriched.IsWanted)
+                _alerts.RememberWanted(spot.SenderCall, spot.Band);
+            if (enriched.LogMark == "New country")
+                _alerts.RememberCountry(CountryAlertKey(enriched), spot.Band);
+        }
+    }
+
+    static string CountryAlertKey(EnrichedSpot enriched) =>
+        enriched.Dxcc is int dxcc ? dxcc.ToString() : enriched.Country;
 
     DateTime _lastBandAlertCheckUtc = DateTime.MinValue;
 
@@ -416,8 +443,12 @@ public sealed class BandPulseEngine : IAsyncDisposable
     public void ReloadLog()
     {
         _matcher.Rebuild(_log.Snapshot());
+        _alerts.ClearCountries();
+        RememberExistingAlerts();
         Changed?.Invoke();
     }
+
+    internal void IngestForTest(Spot spot) => OnSpot(spot);
 
     void StartQrzGridLoop()
     {

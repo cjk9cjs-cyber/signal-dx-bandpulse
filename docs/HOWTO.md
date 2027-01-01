@@ -157,13 +157,13 @@ After import:
 - The **Log** column appears in the spots table and can mark **New country**, **New on band**, **New grid**, or **Worked**.
 - The band row can show how many countries on that band are still needed.
 - **Needed only** appears on the toolbar and hides spots you have already accounted for.
-- **Settings → Display** can alert you the first time a new country shows up.
+- **Settings → Display** can play a sound once for each new country and band. Spots already on screen when you import a log, or when BandPulse starts, stay silent.
 
 **Clear imported log** asks you to confirm, then removes the imported records. It does not change your radio or your original ADIF file.
 
 ## Wanted list and alerts
 
-Open **Settings → Wanted** and add a call, a state, or a country. A matching spot is highlighted in the table. If **Play wanted alert** is on, BandPulse plays a short sound when a wanted spot arrives.
+Open **Settings → Wanted** and add a call, a state, or a country. A matching spot is highlighted in the table. If the wanted alert is on, BandPulse plays a short sound once for each wanted station and band. Later spots for that same station and band stay silent.
 
 **Settings → Station** has a band-opening alert. Turn it on, enter a band such as `20m`, and enter a station count. BandPulse alerts you when that band reaches the count.
 

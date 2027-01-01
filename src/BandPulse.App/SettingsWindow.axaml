@@ -32,8 +32,8 @@
         <StackPanel Margin="12" Spacing="8">
           <TextBlock Text="Theme"/>
           <ComboBox x:Name="ThemeBox"/>
-          <CheckBox x:Name="WantedAlertBox" Content="Play wanted alert"/>
-          <CheckBox x:Name="CountryAlertBox" Content="Alert on a new country (after a log is imported)"/>
+          <CheckBox x:Name="WantedAlertBox" Content="Play a sound once for each wanted station and band"/>
+          <CheckBox x:Name="CountryAlertBox" Content="Play a sound once for each new country and band"/>
         </StackPanel>
       </TabItem>
       <TabItem Header="Sources">
