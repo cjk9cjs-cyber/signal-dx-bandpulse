@@ -8,8 +8,8 @@
     <AssemblyName>BandPulse</AssemblyName>
     <ApplicationTitle>Signal DX BandPulse</ApplicationTitle>
     <ApplicationIcon>Assets\BandPulse.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
-    <InformationalVersion>1.0.2</InformationalVersion>
+    <Version>1.0.3</Version>
+    <InformationalVersion>1.0.3</InformationalVersion>
     <Copyright>Copyright © 2026 CJ Schmit / SchmitForge Digital — K9CJS</Copyright>
     <Authors>CJ Schmit / SchmitForge Digital — K9CJS</Authors>
     <Company>SchmitForge Digital</Company>
