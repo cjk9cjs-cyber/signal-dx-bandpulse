@@ -68,6 +68,7 @@ public sealed class SettingsStore
         settings.QrzUsername ??= "";
         settings.DistanceUnit = DistanceUnits.Normalize(settings.DistanceUnit);
         settings.RadiusMiles = DistanceUnits.SnapMiles(settings.RadiusMiles <= 0 ? 250 : settings.RadiusMiles);
+        settings.WindowMinutes = TimeWindows.Normalize(settings.WindowMinutes);
         MigrateDxServers(settings);
         WidenLegacyFlagColumn(settings);
         return settings;

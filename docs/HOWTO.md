@@ -31,7 +31,7 @@ BandPulse remembers the main window size, position, and whether it was maximized
 | Grid | Your home Maidenhead grid. Ranking and distance are measured from this square. |
 | Radius | How far from your grid a station or receiver can be and still count as nearby. |
 | mi / km | Distance unit for the radius, the band rows, and the spots table. |
-| Time | How far back to count activity: **15 min**, **30 min**, or **60 min**. Hover the control for the same reminder. |
+| Time | How far back to count activity: **5 min**, **10 min**, **15 min**, **30 min**, or **60 min**. Hover the control for the same reminder. |
 | Mode | Limits the ranking to All, FT8, FT4, CW, RTTY, SSB, WSPR, JS8, or PSK. |
 | View | **Heard in my area**, **Sent from my area**, or **Both**. |
 | Apply | Saves the toolbar choices and restarts the live sources with the new grid, radius, and filters. |
@@ -61,7 +61,7 @@ The bar under the row is the number of unique stations compared with the top ban
 
 ### Trend
 
-Right after startup, every band says **collecting**. BandPulse waits until it has about 10 minutes of live PSK Reporter coverage from this run. Cached spots and the one-time HTTP startup query are not used for the trend, because they do not cover the same stations as the live feed.
+Right after startup, every band says **collecting**. For **15 min**, **30 min**, and **60 min**, BandPulse waits until it has about 10 minutes of live PSK Reporter coverage from this run. For **5 min** or **10 min**, it waits only until that shorter window is covered. Cached spots and the one-time HTTP startup query are not used for the trend, because they do not cover the same stations as the live feed.
 
 After that, BandPulse compares unique stations in two equal back-to-back slices of the covered time. A small change stays **steady**. The later slice has to move by more than about 20 percent, and by at least 3 stations, before the row says **rising** or **falling**.
 
@@ -214,7 +214,7 @@ PSK Reporter reconnects on its own. The HTTP query used for a quick start runs a
 
 **No bands appear.** Confirm the grid, click Apply, and wait for spots. A short radius and **Heard in my area** can be quiet if few receivers near you are reporting. Try **Both**, a longer time range, or a larger radius.
 
-**Every band says collecting.** That is normal for about the first 10 minutes after startup or after the live feed reconnects. The trend is not ready yet.
+**Every band says collecting.** That is normal after startup or after the live feed reconnects, until the trend has enough live coverage. A 15, 30, or 60 minute window waits about 10 minutes. A 5 or 10 minute window waits only for that shorter time.
 
 **DX Feeds stay off or say to set a callsign.** Enter your callsign in Settings → Station, turn DX Feeds on, enable at least one server, and save.
 

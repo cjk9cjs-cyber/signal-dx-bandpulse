@@ -72,7 +72,7 @@ public partial class MainWindow : Window
         ApplySavedWindowPlacement();
         UnitBox.ItemsSource = new[] { "mi", "km" };
         UnitBox.SelectionChanged += UnitBox_OnSelectionChanged;
-        WindowBox.ItemsSource = new[] { "15 min", "30 min", "60 min" };
+        WindowBox.ItemsSource = TimeWindows.Labels;
         ModeBox.ItemsSource = new[] { "All", "FT8", "FT4", "CW", "RTTY", "SSB", "WSPR", "JS8", "PSK" };
         PerspectiveBox.ItemsSource = new[] { "Heard in my area", "Sent from my area", "Both" };
         SourceFilterBox.ItemsSource = new[] { "All", "PSK Reporter", "DX Feeds" };
@@ -375,7 +375,7 @@ public partial class MainWindow : Window
         var s = _engine.Settings;
         GridBox.Text = s.MyGrid;
         LoadRadiusControls(s);
-        WindowBox.SelectedItem = $"{s.WindowMinutes} min";
+        WindowBox.SelectedItem = TimeWindows.Label(s.WindowMinutes);
         ModeBox.SelectedItem = string.IsNullOrWhiteSpace(s.ModeFilter) ? "All" : s.ModeFilter;
         PerspectiveBox.SelectedIndex = (int)s.Perspective;
         NeededOnlyBox.IsChecked = s.NeededOnly;

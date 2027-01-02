@@ -282,7 +282,7 @@ public static class BandTrend
             return "collecting";
 
         double covered = (utcNow - liveStart).TotalMinutes;
-        if (covered < CollectMinutes)
+        if (covered < CollectMinutesFor(settings.WindowMinutes))
             return "collecting";
 
         double span = Math.Min(Math.Max(1, settings.WindowMinutes), covered);
@@ -318,4 +318,11 @@ public static class BandTrend
             return "falling";
         return "steady";
     }
+
+    /// <summary>
+    /// Longer windows wait for the usual 10 minutes of live coverage.
+    /// A 5 or 10 minute window only waits until that shorter window is covered.
+    /// </summary>
+    public static double CollectMinutesFor(int windowMinutes) =>
+        Math.Min(CollectMinutes, Math.Max(1, windowMinutes));
 }

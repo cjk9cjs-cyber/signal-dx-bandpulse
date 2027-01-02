@@ -250,7 +250,7 @@ public sealed class PskReporterSource : ISpotSource
 
         try
         {
-            int seconds = -Math.Max(15, _settings.WindowMinutes) * 60;
+            int seconds = -Math.Max(5, _settings.WindowMinutes) * 60;
             string url =
                 $"https://retrieve.pskreporter.info/query?callsign={square}&modify=grid&rronly=1&noactive=1&flowStartSeconds={seconds}&appcontact=SignalDXBandPulse";
             using var resp = await _http.GetAsync(url, ct).ConfigureAwait(false);

@@ -10,7 +10,7 @@ Windows and Linux desktop app that shows which amateur bands are most active nea
 
 **Operator guide:** [docs/HOWTO.md](docs/HOWTO.md). In the app, click **How-to**. The Windows installer and the Linux build include the guide, and a PDF copy when it has been generated.
 
-BandPulse ranks bands by unique stations heard in your area, using live PSK Reporter spots. The Time control chooses how far back to count activity: 15 min, 30 min, or 60 min. NOAA SWPC solar numbers sit in the header as context. Optional DX Feeds can add CW/RTTY cluster spots without changing the PSK ranking. Double-click a spot to open in-app QRZ details when a QRZ login is saved, or the QRZ page in the default browser when it is not. In-app details need a QRZ XML subscription.
+BandPulse ranks bands by unique stations heard in your area, using live PSK Reporter spots. The Time control chooses how far back to count activity: 5 min, 10 min, 15 min, 30 min, or 60 min. NOAA SWPC solar numbers sit in the header as context. Optional DX Feeds can add CW/RTTY cluster spots without changing the PSK ranking. Double-click a spot to open in-app QRZ details when a QRZ login is saved, or the QRZ page in the default browser when it is not. In-app details need a QRZ XML subscription.
 
 ![Signal DX BandPulse showing band rankings for grid EM48](docs/screenshot.png)
 

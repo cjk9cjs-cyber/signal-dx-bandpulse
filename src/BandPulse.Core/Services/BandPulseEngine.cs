@@ -428,7 +428,8 @@ public sealed class BandPulseEngine : IAsyncDisposable
         if (!Settings.DxFeedsEnabled) return "";
         var dx = Statuses.FirstOrDefault(s => s.Id == "dx");
         int received = dx?.SpotCount ?? 0;
-        int shown = enriched.Count(s => s.Spot.Source == SpotSourceKind.DxFeed);
+        DateTime cutoff = DateTime.UtcNow.AddMinutes(-Math.Max(1, Settings.WindowMinutes));
+        int shown = enriched.Count(s => s.Spot.Source == SpotSourceKind.DxFeed && s.Spot.Utc >= cutoff);
         if (dx is null) return "DX Feeds starting";
         if (dx.State == SourceState.Off) return "DX Feeds: " + dx.Detail;
         if (received == 0) return $"DX Feeds {dx.State}: {dx.Detail}. No cluster spots yet.";
