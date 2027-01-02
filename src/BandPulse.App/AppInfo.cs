@@ -10,9 +10,9 @@ public static class AppInfo
     public const string CreatorWebsiteHost = "schmitforge.com";
     public const string CreatorWebsiteUrl = "https://schmitforge.com";
     public const string Copyright = "Copyright © 2026 CJ Schmit / SchmitForge Digital — K9CJS";
-    public const string Version = "1.0.3";
-    public const string DisplayVersion = "v1.0.3";
-    public const string VersionDate = "January 1, 2027";
+    public const string Version = "1.0.4";
+    public const string DisplayVersion = "v1.0.4";
+    public const string VersionDate = "January 2, 2027";
     public const string DateCreated = "December 29, 2026";
     public const string GitHubOwner = "cjk9cjs-cyber";
     public const string GitHubRepo = "signal-dx-bandpulse";

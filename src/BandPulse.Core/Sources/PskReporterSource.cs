@@ -30,7 +30,7 @@ public sealed class PskReporterSource : ISpotSource
     public PskReporterSource(SettingsStore settingsStore)
     {
         _settingsStore = settingsStore;
-        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SignalDXBandPulse", "1.0.3"));
+        _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("SignalDXBandPulse", "1.0.4"));
     }
 
     public string Id => "psk";
